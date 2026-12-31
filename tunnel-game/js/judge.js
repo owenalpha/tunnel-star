@@ -174,14 +174,15 @@ export class Judge {
       if (m.z && Math.abs(dt) <= this.gw && foreOk(b, m)) m.fore = true;
       const ok = satisfied(b, m), id = ev ? this.arrival(s, m) : null;
       if (dt > this.gw + (m.hold || 0)) { this.finish(m, m.type === 'grab' ? null : m.best); continue; }
+      const sure = () => { if (!m.told && m.best !== null && m.best <= 0 && dt < 0 && m.type !== 'grab' && (!m.z || m.fore)) { m.told = true; this.onEarly?.(m); } }; // done before its beat, so the sound can still make that beat
       if (ev) {
         if (id && ok && dt <= this.gw && (m.best === null || m.contact !== id || Math.abs(dt) < Math.abs(m.best))) { m.best = dt; m.contact = id; }
-        if (m.best === null) continue;
+        if (m.best === null) continue; sure();
         // An early touch waits for the beat, so feedback lands with the picture.
         if (m.type === 'grab') { if (ok) m.held += s - prev; if (m.held >= Math.min(0.3, m.hold || 0.3) && dt >= 0) this.finish(m, m.best); }
         else if (dt >= (m.z && !m.fore ? 0.14 : 0)) this.finish(m, m.best); // the front foot shows a little later
       } else {
-        if (ok && dt <= this.gw && (m.best === null || Math.abs(dt) < Math.abs(m.best))) m.best = dt;
+        if (ok && dt <= this.gw && (m.best === null || Math.abs(dt) < Math.abs(m.best))) m.best = dt; sure();
         if (dt >= 0 && m.best !== null && (ok || Math.abs(m.best) < dt)) this.finish(m, m.best);
       }
     }

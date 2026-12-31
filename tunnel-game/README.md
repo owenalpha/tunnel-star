@@ -91,3 +91,6 @@ For other sources, js/library.js exports `addTab({ id, name, draw(el) })`, `addS
 
 ## Plex
 js/plex.js and plex.css add a tab for the player's own Plex server; the top of plex.js explains the calls. No server, account or address is stored in the files. The tab shows only at localhost. The sign-in happens on Plex's own page. `addSong` never pushes out earlier songs when the browser is full; it gives `saved: false`. `hasSong` gives `{ choose() }` for a saved song. The sign-in (`tunnel.plex`) is not part of "Move progress". Test: plexin.mjs.
+
+## The ding, and move names
+js/ding.js plays the sound for a move on time. It is scheduled on the audio clock and only ever lands on a beat of the song. The camera sees a move about 0.2 s after it happens, so a move done early gets its sound on its own beat (`onEarly` in js/judge.js), and one done right on the beat gets it on the next beat. Moves more than `ON_TIME` (0.15 s) late get none, and neither do moves the practice had to wait for. Moves and players that share a beat share one sound. "Ding on the beat" and "Move names" on the start page switch the sound and the words at the top off. Tests: ding.mjs, six.mjs.

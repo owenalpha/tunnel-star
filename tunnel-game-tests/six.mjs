@@ -1,0 +1,3 @@
+import {open,s} from './lib.mjs';const [b,g]=await open({});const n=()=>g.evaluate(()=>document.querySelectorAll('#song option').length+' '+document.querySelector('#extraCredit').hidden);console.log('all there',await n());
+let kind='';await g.setRequestInterception(true);g.on('request',r=>/songs\/(snap|bum|happy)[^/]*mp3$/.test(r.url())&&(kind==='gone'||r.method()==='HEAD')?r.respond({status:404}):r.continue());
+kind='head';await g.reload();await new Promise(r=>setTimeout(r,900));console.log('server without HEAD',await n());kind='gone';await g.reload();await new Promise(r=>setTimeout(r,900));console.log('files missing',await n());await b.close();s.kill();process.exit()

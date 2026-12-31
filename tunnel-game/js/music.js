@@ -67,3 +67,10 @@ export function blip(ctx, grade) {
     o.connect(g).connect(ctx.destination); o.start(t + i * 0.05); o.stop(t + i * 0.05 + 0.2);
   });
 }
+// The sound for a move on time: both notes start together, exactly at the given moment on the audio clock.
+export function ding(ctx, at, out) {
+  for (const [n, v] of [[88, 0.12], [95, 0.07]]) {
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = hz(n);
+    g.gain.setValueAtTime(v, at); g.gain.exponentialRampToValueAtTime(0.001, at + 0.2); o.connect(g).connect(out); o.start(at); o.stop(at + 0.22);
+  }
+}

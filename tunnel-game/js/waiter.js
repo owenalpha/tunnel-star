@@ -27,7 +27,7 @@ export class Waiter {
       m.at = now;
     }
     if (t < g.t - EARLY) return;
-    if (g.moves.every(m => m.at && now - m.at < TOGETHER)) return this.finish('perfect');
+    if (g.moves.every(m => m.at && now - m.at < TOGETHER)) return this.finish('perfect', now);
     if (this.since && now - this.since > 700) this.tip = this.wrong(b, g) || this.tip;
   }
   // The wrong foot in front. After a few seconds this stops mattering, because a low camera cannot always tell.
@@ -46,9 +46,10 @@ export class Waiter {
     }
     return '';
   }
-  finish(grade) {
-    const g = this.next; this.i++; this.since = null; this.tip = '';
-    for (const m of g.moves) { m.result = grade; this.count[grade]++; this.on(m, grade, 0); }
+  finish(grade, now = performance.now()) {
+    const g = this.next, late = this.waited(now) / 1000; this.i++; this.since = null; // late: how long the tunnel stood still for this move
+    this.tip = '';
+    for (const m of g.moves) { m.result = grade; this.count[grade]++; this.on(m, grade, late); }
     if (grade === 'miss') this.combo = 0; else { this.combo++; this.score += g.moves.length * 100; this.maxCombo = Math.max(this.maxCombo, this.combo); }
   }
   // Called every frame with the tunnel's time. Remembers how long the player has been waiting.

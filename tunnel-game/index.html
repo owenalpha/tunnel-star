@@ -20,7 +20,8 @@
     <div class="field"><label id="songLabel" for="songOpen">Song</label><div class="songs"><button type="button" id="songOpen" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="songLabel songNow"><span id="songNow"></span></button><div id="songList" role="listbox" aria-labelledby="songLabel" hidden></div><select id="song" hidden></select></div>
     <p class="small" id="songBy"></p>
     <div class="row cuts"><label class="pick"><input type="file" id="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac"><span>Use my own song</span></label>
-    <label class="check"><input type="checkbox" id="short"> 90 seconds</label><label class="check"><input type="checkbox" id="practice"> Practice</label></div></div>
+    <label class="check"><input type="checkbox" id="short"> 90 seconds</label><label class="check"><input type="checkbox" id="practice"> Practice</label></div>
+    <div class="row extras"><label class="check"><input type="checkbox" id="names"> Move names</label><label class="check"><input type="checkbox" id="ding"> Ding on the beat</label></div></div>
   <div class="row mine"><div id="libraryTitle"></div><button type="button" id="wOpen" hidden>Add words</button></div>
   <div class="looks"><button id="tunnelOpen">Tunnel color</button><button id="shapeOpen">Tunnel shape</button><button id="avatarOpen">Avatar</button><button id="favOpen">Favorite tunnels</button></div>
   <fieldset id="players"><legend>Players</legend><div><label><input type="radio" name="players" id="pOne" value="one"><span>One</span></label><label><input type="radio" name="players" id="pTeam" value="team"><span>Team up</span></label><label><input type="radio" name="players" id="pVersus" value="versus"><span>Face off</span></label></div><p class="small" id="playersNote"></p></fieldset>
@@ -37,7 +38,6 @@
     <p>Keys 1, 2 and 3 put the left foot in the left, middle or right column, and 8, 9 and 0 do the same for the right foot. Left and right arrows slide both feet. Up jumps and down ducks. A and D hit with the left and right hand, Q and E reach up, Z and C twist, R and U lift a knee, P pauses, S skips a move in the practice that waits, Esc quits. With two players, the computer plays the other side.</p>
     <label for="delay">Movement delay <output id="delayOut"></output></label><input type="range" id="delay" min="0" max="600" step="10">
     <label for="picture">Draw the picture earlier <output id="pictureOut"></output></label><input type="range" id="picture" min="-300" max="300" step="10">
-    <label class="check"><input type="checkbox" id="sfx" checked> Sound when you score</label>
     <button id="redo">Redo the clap test</button>
     <p class="small" id="extraCredit">Happy Clappy Ukulele, Bumbumbum and Snap Happy by Shane Ivers, <a href="https://www.silvermansound.com">silvermansound.com</a>, under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Shortened when the 90 second option is on.</p>
   </details>

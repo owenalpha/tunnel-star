@@ -11,7 +11,10 @@ const ALL = [
 ];
 // The GitHub version comes without the extra songs, because their license does not allow passing them on as music files.
 // A song whose file is not there is left out of the list. Any other trouble leaves it in.
-const there = async s => !s.extra || await fetch(s.src, { method: 'HEAD', signal: AbortSignal.timeout(3000) }).then(r => r.status !== 404, () => true);
+const there = async s => !s.extra || await (async () => {
+  if ((await fetch(s.src, { method: 'HEAD', signal: AbortSignal.timeout(3000) })).status !== 404) return true;
+  const stop = new AbortController(), r = await fetch(s.src, { signal: stop.signal }); stop.abort(); return r.status !== 404; // some servers do not know HEAD
+})().catch(() => true);
 const have = await Promise.all(ALL.map(there));
 export const SONGS = ALL.filter((_, i) => have[i]);
 export function fileSong(file) { return { id: 'file', title: file.name.replace(/\.[^.]+$/, ''), by: 'Your file. It stays on this device.', file }; }

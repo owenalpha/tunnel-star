@@ -4,7 +4,7 @@
 // The choices on the start page (avatar, tunnel, level, options) become the ones from the code. Music files do not travel.
 import { SHOP } from './points.js';
 const $ = id => document.getElementById(id), P = 'tunnel.', HEAD = 'TUNNEL1-';
-const CHOICES = ['level', 'level2', 'moves', 'moves2', 'players', 'song', 'short', 'practice', 'avatar', 'avatar2', 'tunnelColor', 'tunnelShape', 'size', 'delay', 'picture'];
+const CHOICES = ['level', 'level2', 'moves', 'moves2', 'players', 'song', 'short', 'practice', 'names', 'ding', 'avatar', 'avatar2', 'tunnelColor', 'tunnelShape', 'size', 'delay', 'picture'];
 const get = (k, d) => { try { return JSON.parse(localStorage.getItem(P + k)) ?? d; } catch { return d; } }, set = (k, v) => localStorage.setItem(P + k, JSON.stringify(v));
 const list = v => Array.isArray(v) ? v : [], obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {}, num = v => Math.min(1e9, Math.max(0, Math.round(+v) || 0));
 const cost = own => list(own).reduce((s, id) => s + (Object.hasOwn(SHOP, id) ? SHOP[id] : 0), 0), sum = o => Object.values(o).reduce((s, v) => s + num(v), 0);

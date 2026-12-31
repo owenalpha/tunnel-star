@@ -285,11 +285,11 @@ export class Renderer {
     const i = this.items.findIndex(x => x.m === m), was = this.items.slice(0, i).findLast(x => x.m.t < m.t)?.lane ?? 0;
     return m.stamp && o.stamp ? 'hop in place' : m.base > was ? 'slide right' : m.base < was ? 'slide left' : m.feet[0] === m.feet[1] ? 'feet together' : 'feet apart';
   }
-  prompt(t, list, spb) {
+  prompt(t, list, spb) { // names: whether the player wants the moves in words. The practice song keeps its explanations.
     const v = this.v, u = Math.min(v.h, v.w * 0.75), next = list.filter(i => i.m.t > t - 0.05 && i.m.t < t + spb * 2.5 && !i.done);
     const narrow = v.w < v.h * 1.2, cap = this.chart.captions?.findLast(c => c.t <= t); // the practice song explains each kind of move
     if (cap) this.text(cap.s, v.cx, v.y + v.h * (narrow ? 0.118 : 0.075), Math.min(u * 0.07, v.w * 1.7 / cap.s.length), '#fff');
-    if (next.length && !(next[0].m.type === 'step' && this.fast.has(next[next.length - 1].m.t))) {
+    if (this.names !== false && next.length && !(next[0].m.type === 'step' && this.fast.has(next[next.length - 1].m.t))) {
       const at = next[next.length - 1].m.t, now = next.filter(i => i.m.t === at).map(i => i.m), hands = now.filter(m => m.hand), feet = now.filter(m => m.type === 'step' && m.stamp !== 'free'), body = now.find(m => !m.hand && m.type !== 'step') || feet[0];
       const reach = m => (across(m) ? ' across' : '') + (m.height === 'low' ? ' low' : ''), m = hands[0], up = hands.length && hands.every(h => h.height === 'high') ? ' up' : '';
       const side = f => f === 'L' ? 'left' : 'right', caps = x => x && x[0].toUpperCase() + x.slice(1); // nothing to say when a foot just stays put
