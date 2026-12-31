@@ -4,7 +4,7 @@ import { ballAt, keeping, across, column, plan } from './judge.js';
 import { figure, cleanLook } from './avatar.js';
 const F = '"Lilita One", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
 export const COL = { L: '#1f7bff', R: '#ff3d8b', jump: '#ff7a1a', turn: '#10313a', duck: '#7a3ff2', twist: '#00a878', step: '#ffcf1f', ink: '#10313a', cream: '#fff6df' };
-const CAM_Y = 6.2, CAM_Z = 4.6, RAD = 4.5, MID = 2.5, FAR = 46, TILE = 2;
+const CAM_Y = 6.2, CAM_Z = 4.6, RAD = 4.5, MID = 2.5, FAR = 46;
 const mix = (a, b, k) => { const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), x = p(a), y = p(b); return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * k)).join()})`; };
 // The tunnel's colours: the wall in calm, livelier and big parts of a song, and the dark lines of the floor.
 // Pink and blue are paler than the pink and blue of the moves, red is deeper, so that moves stand out.
@@ -23,6 +23,14 @@ export const TUNNELS = {
   rainbow: { name: 'Rainbow', low: ['#f8b4b4', '#fbd3a4', '#f7ec9f', '#b9e6b0', '#aed6f5', '#d3c0f3'], mid: ['#f39a9a', '#f9c186', '#f3e37c', '#9edb93', '#92c6ef', '#c0a7ec'], high: ['#ef8585', '#f7b06a', '#efdb5e', '#86d07a', '#79b8ea', '#b092e6'], line: '#3c3360' },
 };
 // The tunnel's shapes: corner points around the middle, y up, in circle radiuses. Each leaves room for the highest and widest balls.
+// The time of ring k of the tunnel, and the ring at time t. A ring reaches the player on every beat of the song,
+// and on the beats in between too (split) when the beats are far apart. Before the first and after the last known beat the beats go on evenly.
+export function grid(ch, speed) {
+  const spb = 60 / ch.bpm, B = ch.beats?.length > 1 ? ch.beats : [0, spb], n = B.length - 1, split = spb * speed > 6.8 ? 4 : spb * speed > 3.4 ? 2 : 1;
+  const beat = i => i < 0 ? B[0] + i * spb : i >= n ? B[n] + (i - n) * spb : B[Math.floor(i)] + (B[Math.floor(i) + 1] - B[Math.floor(i)]) * (i % 1);
+  const at = t => { if (t < B[0]) return (t - B[0]) / spb; if (t >= B[n]) return n + (t - B[n]) / spb; let a = 0, b = n; while (b - a > 1) { const m = (a + b) >> 1; if (B[m] <= t) a = m; else b = m; } return a + (t - B[a]) / (B[b] - B[a]); };
+  return { split, beat: at, time: k => beat(k / split), ring: t => Math.floor(at(t) * split + 1e-6) };
+}
 const ring = (n, f) => Array.from({ length: n }, (_, i) => f(i / n * 2 * Math.PI, i));
 export const SHAPES = {
   round: { name: 'Round' },
@@ -91,19 +99,19 @@ export class Renderer {
     this.bend = this.calm ? 0 : Math.sin(t * 0.35) * 0.35;
     g.save(); g.beginPath(); g.rect(v.x, v.y, v.w, v.h); g.clip();
     const sec = ch.sections.find(s => t < s.end) || ch.sections[ch.sections.length - 1], T = TUNNELS[this.tunnel || tunnel], wall = T[sec.energy] || T.mid;
-    const beat = Math.max(0, 1 - (((((opt.pulse ?? t) / spb) % 1) + 1) % 1) * 2.2);
+    const G = grid(ch, speed), now = opt.pulse === undefined ? G.beat(t) : opt.pulse / spb, beat = Math.max(0, 1 - (((now % 1) + 1) % 1) * 2.2);
     // Walls: nested discs, near to far, fading into the light at the end.
-    const base = Math.floor(t * speed / TILE), off = t * speed - base * TILE;
+    const base = G.ring(t), edge = i => (G.time(base + i) - t) * speed, first = Math.floor(-CAM_Z / speed / spb * G.split) - 1; let last = 0; while (edge(last) < FAR) last++;
     g.fillStyle = wall[0]; g.fillRect(v.x, v.y, v.w, v.h);
-    for (let i = -2; i * TILE < FAR; i++) {
-      const z = i * TILE - off; if (z < -CAM_Z + 0.5) continue;
+    for (let i = first; i < last; i++) {
+      const z = edge(i); if (z < -CAM_Z + 0.5) continue;
       const [x, y, s] = this.p(0, MID, z), k = Math.min(1, Math.max(0, z / FAR)) ** 0.8;
       this.hoop(x, y, RAD * s); g.fillStyle = mix(wall[(((i + base) % wall.length) + wall.length) % wall.length], LIGHT, k); g.fill();
     }
     { const [x, y, s] = this.p(0, MID, FAR); this.hoop(x, y, RAD * s * (1 + beat * 0.12)); g.fillStyle = '#fffdf0'; g.fill(); }
     // Floor: three lanes.
-    for (let i = Math.floor(FAR / TILE); i >= -2; i--) {
-      const z0 = Math.max(-CAM_Z + 0.5, i * TILE - off), z1 = (i + 1) * TILE - off; if (z1 <= z0) continue;
+    for (let i = last - 1; i >= first; i--) {
+      const z0 = Math.max(-CAM_Z + 0.5, edge(i)), z1 = edge(i + 1); if (z1 <= z0) continue;
       const k = Math.min(1, Math.max(0, z0 / FAR));
       this.poly([this.p(-1.85, 0, z0), this.p(1.85, 0, z0), this.p(1.85, 0, z1), this.p(-1.85, 0, z1)], mix(T.line, LIGHT, k));
       for (const l of [-1, 0, 1]) this.poly([this.p(l - 0.46, 0, z0), this.p(l + 0.46, 0, z0), this.p(l + 0.46, 0, z1), this.p(l - 0.46, 0, z1)], mix(((i + base) & 1) ? '#ffeec4' : COL.cream, LIGHT, k));

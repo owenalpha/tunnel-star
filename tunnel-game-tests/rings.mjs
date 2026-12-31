@@ -1,0 +1,11 @@
+// Do the tunnel's rings reach the player on the beats of the song? Looks at the rings that are really drawn.
+import {open,s} from './lib.mjs';const [b,g]=await open({});await g.setViewport({width:1280,height:720});
+console.log(await g.evaluate(async()=>{const {prepare,SONGS}=await import('/js/songs.js'),{Renderer,grid}=await import('/js/render.js');const real=new AudioContext(),out=[];const c=document.createElement('canvas');c.width=640;c.height=360;const q=c.getContext('2d');
+for(const song of SONGS)for(const [level,speed] of [[1,5],[3,5.8],[5,6.6]]){const k=(await prepare(song,[{level,opts:{use:'all'}}],true,real,()=>{})).charts[0];const R=new Renderer(q);R.setChart(k);R.view(0,0,640,360);let got=[];const h=R.hoop.bind(R);R.hoop=(x,y,r)=>{got.push(r);h(x,y,r)};let worst=0,most=0,colour=0;const want=()=>R.p(0,2.5,0)[2]*4.5;
+for(const t of k.beats){got=[];R.draw(t,null,{speed,quiet:true});worst=Math.max(worst,Math.min(...got.map(r=>Math.abs(r/want()-1)*4.6/speed)));most=Math.max(most,got.length)}
+const G=grid(k,speed);let gap=[9,0],back=0,prev=-1e9;for(let t=-4;t<k.durationSec+4;t+=.01){const n=G.ring(t);if(n<prev)back++;prev=n}for(let i=G.ring(0);G.time(i)<k.durationSec;i++){const d=(G.time(i+1)-G.time(i))*speed;gap=[Math.min(gap[0],d),Math.max(gap[1],d)]}
+out.push(`${song.id} ${level}: ${k.beats.length} beats at ${k.bpm.toFixed(1)}, first ${k.beats[0]}, ring furthest from a beat ${(worst*1000).toFixed(1)} ms, rings per beat ${G.split}, spacing ${gap.map(x=>x.toFixed(2))}, drawn ${most}, backwards ${back}`)}return out.join('\n')}));
+// the real page: rings against the music that is playing, in the demo and in practice that waits
+const W=t=>new Promise(r=>setTimeout(r,t));
+for(const prac of [false,true]){await g.evaluate(q=>{const c=document.querySelector('#practice');if(c.checked!==q)c.click();document.querySelector('#demo').click()},prac);await g.waitForFunction(()=>tunnelGame.state().mode==='play'&&tunnelGame.state().t>8,{timeout:60000});await g.screenshot({path:prac?'g2.png':'g1.png'});console.log(prac?'practice':'demo',await g.evaluate(()=>JSON.stringify(Object.keys(tunnelGame))));await g.evaluate(()=>document.querySelector('#quit').click());await W(400)}
+await b.close();s.kill();process.exit()
