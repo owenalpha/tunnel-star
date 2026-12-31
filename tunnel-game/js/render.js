@@ -4,9 +4,8 @@ import { ballAt, keeping, across, column, plan } from './judge.js';
 import { figure, cleanLook } from './avatar.js';
 const F = '"Lilita One", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
 export const COL = { L: '#1f7bff', R: '#ff3d8b', jump: '#ff7a1a', turn: '#10313a', duck: '#7a3ff2', twist: '#00a878', step: '#ffcf1f', ink: '#10313a', cream: '#fff6df' };
-const CAM_Y = 6.2, CAM_Z = 4.6, RAD = 4.5, MID = 2.5, FAR = 46;
+const CAM_Y = 6.2, CAM_Z = 4.6, RAD = 4.5, MID = 2.5, FAR = 46, EDGE = 1.85;
 const mix = (a, b, k) => { const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), x = p(a), y = p(b); return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * k)).join()})`; };
-const hex = (a, b, k) => '#' + [1, 3, 5].map(i => { const v = parseInt(a.slice(i, i + 2), 16), w = parseInt(b.slice(i, i + 2), 16); return Math.round(v + (w - v) * k).toString(16).padStart(2, '0'); }).join('');
 // The tunnel's colours: the wall in calm, livelier and big parts of a song, and the dark lines of the floor.
 // Pink and blue are paler than the pink and blue of the moves, red is deeper, so that moves stand out.
 export const TUNNELS = {
@@ -32,11 +31,15 @@ export function grid(ch) {
   const at = t => { if (t < B[0]) return (t - B[0]) / spb; if (t >= B[n]) return n + (t - B[n]) / spb; let a = 0, b = n; while (b - a > 1) { const m = (a + b) >> 1; if (B[m] <= t) a = m; else b = m; } return a + (t - B[a]) / (B[b] - B[a]); };
   return { beat: at, time: beat, ring: t => Math.floor(at(t) + 1e-6) };
 }
-// How far to the side the tunnel's wall is at the height of the track, for a shape's points.
-export function reach(q) {
-  const y = -MID / RAD; if (!q) return Math.sqrt(1 - y * y) * RAD;
-  let x = 0; q.forEach(([a, b], i) => { const [c, d] = q[(i + 1) % q.length]; if ((b > y) !== (d > y)) x = Math.max(x, Math.abs(a + (y - b) / (d - b) * (c - a))); });
-  return x * RAD;
+// How big the tunnel is drawn so that its wall touches both edges of the track. Then every colour edge of the wall ends at the
+// track's beat line of the same beat. q: a shape's points, or nothing for a circle. The size is taken from the camera, so the view stays the same.
+export function fit(q) {
+  const ox = 0, oy = (CAM_Y - MID) / RAD, dx = EDGE / RAD, dy = -CAM_Y / RAD; // the line of sight through the edge of the track
+  if (!q) { const a = dx * dx + dy * dy, b = 2 * oy * dy, c = oy * oy - 1; return 1 / ((-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a)); }
+  let far = 0; q.forEach(([ax, ay], i) => {
+    const [bx, by] = q[(i + 1) % q.length], ex = bx - ax, ey = by - ay, det = ex * dy - dx * ey; if (Math.abs(det) < 1e-9) return;
+    const l = (ex * (ay - oy) - ey * (ax - ox)) / det, m = (dx * (ay - oy) - dy * (ax - ox)) / det; if (m >= -1e-9 && m <= 1 + 1e-9) far = Math.max(far, l);
+  }); return far ? 1 / far : 1;
 }
 const ring = (n, f) => Array.from({ length: n }, (_, i) => f(i / n * 2 * Math.PI, i));
 export const SHAPES = {
@@ -107,22 +110,20 @@ export class Renderer {
     g.save(); g.beginPath(); g.rect(v.x, v.y, v.w, v.h); g.clip();
     const sec = ch.sections.find(s => t < s.end) || ch.sections[ch.sections.length - 1], T = TUNNELS[this.tunnel || tunnel], wall = T[sec.energy] || T.mid;
     const G = grid(ch), now = opt.pulse === undefined ? G.beat(t) : opt.pulse / spb, beat = Math.max(0, 1 - (((now % 1) + 1) % 1) * 2.2);
+    const size = fit(SHAPES[this.shape || shape].points), midY = CAM_Y + (MID - CAM_Y) * size, rad = RAD * size;
     // Walls: nested discs, near to far, fading into the light at the end.
     const base = G.ring(t), edge = i => (G.time(base + i) - t) * speed, first = Math.floor(-CAM_Z / speed / spb) - 1; let last = 0; while (edge(last) < FAR) last++;
     g.fillStyle = wall[0]; g.fillRect(v.x, v.y, v.w, v.h);
     for (let i = first; i < last; i++) {
       const z = edge(i); if (z < -CAM_Z + 0.5) continue;
-      const [x, y, s] = this.p(0, MID, z), k = Math.min(1, Math.max(0, z / FAR)) ** 0.8;
-      this.hoop(x, y, RAD * s); g.fillStyle = mix(wall[(((i + base) % wall.length) + wall.length) % wall.length], LIGHT, k); g.fill();
+      const [x, y, s] = this.p(0, midY, z), k = Math.min(1, Math.max(0, z / FAR)) ** 0.8;
+      this.hoop(x, y, rad * s); g.fillStyle = mix(wall[(((i + base) % wall.length) + wall.length) % wall.length], LIGHT, k); g.fill();
     }
-    { const [x, y, s] = this.p(0, MID, FAR); this.hoop(x, y, RAD * s * (1 + beat * 0.12)); g.fillStyle = '#fffdf0'; g.fill(); }
-    // Ground on both sides of the track, in the colours of the wall, so that every colour edge runs down the wall and up to the track's beat line.
+    { const [x, y, s] = this.p(0, midY, FAR); this.hoop(x, y, rad * s * (1 + beat * 0.12)); g.fillStyle = '#fffdf0'; g.fill(); }
     // Floor: three lanes.
-    const side = Math.max(1.85, reach(SHAPES[this.shape || shape].points)), col = i => wall[(((i + base) % wall.length) + wall.length) % wall.length];
     for (let i = last - 1; i >= first; i--) {
       const z0 = Math.max(-CAM_Z + 0.5, edge(i)), z1 = edge(i + 1); if (z1 <= z0) continue;
       const k = Math.min(1, Math.max(0, z0 / FAR));
-      for (const e of [-1, 1]) this.poly([this.p(e * 1.8, 0, z0), this.p(e * side, 0, z0), this.p(e * side, 0, z1), this.p(e * 1.8, 0, z1)], mix(hex(col(i), T.line, 0.1), LIGHT, k ** 0.8));
       this.poly([this.p(-1.85, 0, z0), this.p(1.85, 0, z0), this.p(1.85, 0, z1), this.p(-1.85, 0, z1)], mix(T.line, LIGHT, k));
       for (const l of [-1, 0, 1]) this.poly([this.p(l - 0.46, 0, z0), this.p(l + 0.46, 0, z0), this.p(l + 0.46, 0, z1), this.p(l - 0.46, 0, z1)], mix(((i + base) & 1) ? '#ffeec4' : COL.cream, LIGHT, k));
     }
