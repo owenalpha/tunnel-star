@@ -109,3 +109,4 @@ dl{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:100%;margin:0}
 .extras{gap:0 14px}.extras .check{font-size:15px;gap:5px;white-space:nowrap}.extras .check input{flex:none;margin-inline:2px 0}
 @media(min-width:901px){body:not(.handy)[data-mode=title] .extras{position:fixed;right:20px;top:114px;z-index:1;display:grid;gap:0;background:var(--cream);border-radius:20px;padding:4px 14px 4px 10px}body:not(.handy)[data-mode=title] .extras .check{min-height:34px}}
 #timing{position:fixed;inset:auto 0 0;padding:0 16px 2.5vh;color:#fff;display:grid;gap:8px;justify-items:center;text-align:center}#timing[hidden]{display:none}#timing .row{justify-content:center}#timing .big{font-size:24px;padding:9px 28px;color:var(--ink)}#timing button:disabled{opacity:.5}
+#title:not(.x) #songBy.warn{display:block;background:var(--cream);color:var(--ink);border-radius:14px;padding:6px 12px;font-size:13px}

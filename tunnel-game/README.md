@@ -22,6 +22,10 @@ Plain ES modules and canvas 2D, no build step. Serve the folder over http and op
 - Moves: `step` may have `foot` (one foot, body stays), `lift` has `foot`, and moves with the same `t` belong together.
 
 Timing: `delay` is how late the player's movement reaches the scoring, measured by the clap test before the first dance, or by "Test my timing" (js/timing.js): a ding every 0.75 s until the player stops, with claps or landings measured against it. The middle value of the last 16 hits is saved once 8 or more agree. Test: `node timing.mjs clap|jump|mess <seconds late>`.
+
+"Bass drum on the beat" (js/drum.js, off by default) plays on every beat the game uses for the song. js/drift.js warns when the found tempo of a song moves by more than 6.5 percent. The beat finder follows a drift of about 3 percent each way; with 6 percent and more, beats slip. Tests: `node drum.mjs`, `node drift.mjs`, `node drift2.mjs`.
+
+The tunnel is drawn from the far end to the near one: the light, then for every beat a piece of wall, its piece of track and the moves on it. `hole` in js/render.js sizes each shape so that the wall touches both edges of the track at every depth. Tests: `node edges.mjs`, `node far.mjs`, `node cost.mjs` (pictures and drawing time).
 "Draw the picture earlier" corrects a TV whose picture lags its sound.
 
 ## Move options, guide and practice

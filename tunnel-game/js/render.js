@@ -41,6 +41,16 @@ export function fit(q) {
     const l = (ex * (ay - oy) - ey * (ax - ox)) / det, m = (dx * (ay - oy) - dy * (ax - ox)) / det; if (m >= -1e-9 && m <= 1 + 1e-9) far = Math.max(far, l);
   }); return far ? 1 / far : 1;
 }
+// The hole that a ring of the wall leaves open: the shape's points, with a straight floor where the track runs, so that no wall ever stands on the track.
+const holes = {};
+export function hole(name) {
+  const q = SHAPES[name].points, size = fit(q), px = EDGE / RAD / size, py = (CAM_Y - MID) / RAD - CAM_Y / RAD / size; if (!q) return { size };
+  return holes[name] ||= { size, pts: q.flatMap(([a, b], i) => {
+    const [c, d] = q[(i + 1) % q.length], cut = []; if (b < 0 && d < 0) for (const x of c > a ? [-px, px] : [px, -px]) if ((a < x) !== (c < x)) cut.push([x, Math.min(py, b + (d - b) * (x - a) / (c - a))]);
+    const top = b > 0 && Math.abs(a) < 0.45 ? Math.max(b, 0.95) : b; // a dent in the roof stays above the camera, or it would hide the track
+    return [[a, b < 0 && Math.abs(a) < px ? Math.min(b, py) : top], ...cut];
+  }) };
+}
 const ring = (n, f) => Array.from({ length: n }, (_, i) => f(i / n * 2 * Math.PI, i));
 export const SHAPES = {
   round: { name: 'Round' },
@@ -100,9 +110,18 @@ export class Renderer {
     this.word = { s: grade === 'perfect' ? 'Perfect!' : grade === 'good' ? 'Good!' : 'Missed', c: grade === 'perfect' ? COL.step : grade === 'good' ? '#fff' : '#ffc9bd', at: performance.now() };
   }
 
-  hoop(x, y, r) { // one ring of the tunnel wall
-    const g = this.g, q = SHAPES[this.shape || shape].points; g.beginPath();
-    if (q) { for (const [a, b] of q) g.lineTo(x + a * r, y - b * r); g.closePath(); } else g.arc(x, y, r, 0, 7);
+  // The hole in the wall at depth z on the screen, added to the path that is being made.
+  ringAt(z) { const [x, y, s] = this.p(0, CAM_Y + (MID - CAM_Y) * this.hole.size, z); return { x, y, r: RAD * this.hole.size * s }; }
+  hoop({ x, y, r }) {
+    const g = this.g, q = this.hole.pts;
+    if (q) { q.forEach(([a, b], i) => g[i ? 'lineTo' : 'moveTo'](x + a * r, y - b * r)); g.closePath(); } else { g.moveTo(x + r, y); g.arc(x, y, r, 0, 7); g.closePath(); }
+  }
+  // Can a point at this depth be seen, or does a nearer wall hide it in the bend?
+  seen([X, Y], z) {
+    const q = this.hole.pts; return this.rings.every(o => {
+      if (o.z <= 0 || o.z >= z) return true; const a = (X - o.x) / o.r, b = (o.y - Y) / o.r; if (!q) return a * a + b * b < 1.01;
+      let inside = false; for (let i = 0, k = q.length - 1; i < q.length; k = i++) if ((q[i][1] > b) !== (q[k][1] > b) && a < (q[k][0] - q[i][0]) * (b - q[i][1]) / (q[k][1] - q[i][1]) + q[i][0]) inside = !inside; return inside;
+    });
   }
   draw(t, body, opt = {}) {
     const g = this.g, v = this.v, ch = this.chart, speed = this.speed = opt.speed || 5.5, spb = 60 / ch.bpm;
@@ -110,37 +129,35 @@ export class Renderer {
     g.save(); g.beginPath(); g.rect(v.x, v.y, v.w, v.h); g.clip();
     const sec = ch.sections.find(s => t < s.end) || ch.sections[ch.sections.length - 1], T = TUNNELS[this.tunnel || tunnel], wall = T[sec.energy] || T.mid;
     const G = grid(ch), now = opt.pulse === undefined ? G.beat(t) : opt.pulse / spb, beat = Math.max(0, 1 - (((now % 1) + 1) % 1) * 2.2);
-    const size = fit(SHAPES[this.shape || shape].points), midY = CAM_Y + (MID - CAM_Y) * size, rad = RAD * size;
-    // Walls: nested discs, near to far, fading into the light at the end.
-    const base = G.ring(t), edge = i => (G.time(base + i) - t) * speed, first = Math.floor(-CAM_Z / speed / spb) - 1; let last = 0; while (edge(last) < FAR) last++;
-    g.fillStyle = wall[0]; g.fillRect(v.x, v.y, v.w, v.h);
-    for (let i = first; i < last; i++) {
-      const z = edge(i); if (z < -CAM_Z + 0.5) continue;
-      const [x, y, s] = this.p(0, midY, z), k = Math.min(1, Math.max(0, z / FAR)) ** 0.8;
-      this.hoop(x, y, rad * s); g.fillStyle = mix(wall[(((i + base) % wall.length) + wall.length) % wall.length], LIGHT, k); g.fill();
-    }
-    { const [x, y, s] = this.p(0, midY, FAR); this.hoop(x, y, rad * s * (1 + beat * 0.12)); g.fillStyle = '#fffdf0'; g.fill(); }
-    // Floor: three lanes.
+    this.hole = hole(this.shape || shape);
+    const base = G.ring(t), edge = i => (G.time(base + i) - t) * speed, first = Math.floor(-CAM_Z / speed / spb) - 1, NEAR = -CAM_Z + 0.5; let last = 0; while (edge(last) < FAR) last++;
+    const list = (this.items || []).filter(i => { const z = (i.m.t - t) * speed; return z < FAR * 0.8 && z > -2.6 - (i.m.hold || 0) * speed && !(i.done && i.done !== 'miss'); }).sort((a, b) => b.m.t - a.m.t);
+    const show = (it, z) => { g.globalAlpha = z < 0 ? Math.max(0, 1 + z / 2.6) * 0.7 : Math.min(1, (FAR * 0.8 - z) / 6); this.item(it, z, t); g.globalAlpha = 1; }, DEEP = 9;
+    const deep = list.map(it => ({ z: (it.m.t - t) * speed, it })).filter(o => o.z > DEEP), bars = (this.pairs || []).map(p => (p - t) * speed).filter(z => z > 0 && z < FAR * 0.6);
+    // From the far end to the near one, each layer over the one behind it: the light, then for every beat a piece of wall, its piece of track and
+    // the moves on it. The wall is everything around the hole at its far end, so in a bend it hides what is behind it.
+    g.fillStyle = mix('#fff3bf', '#ffffff', beat); g.fillRect(v.x, v.y, v.w, v.h); this.rings = [];
     for (let i = last - 1; i >= first; i--) {
-      const z0 = Math.max(-CAM_Z + 0.5, edge(i)), z1 = edge(i + 1); if (z1 <= z0) continue;
-      const k = Math.min(1, Math.max(0, z0 / FAR));
-      this.poly([this.p(-1.85, 0, z0), this.p(1.85, 0, z0), this.p(1.85, 0, z1), this.p(-1.85, 0, z1)], mix(T.line, LIGHT, k));
-      for (const l of [-1, 0, 1]) this.poly([this.p(l - 0.46, 0, z0), this.p(l + 0.46, 0, z0), this.p(l + 0.46, 0, z1), this.p(l - 0.46, 0, z1)], mix(((i + base) & 1) ? '#ffeec4' : COL.cream, LIGHT, k));
+      const z1 = edge(i + 1), z0 = Math.max(NEAR, edge(i)); if (z1 <= z0) continue;
+      const end = i === last - 1, o = this.ringAt(end ? FAR : z1), k = Math.min(1, Math.max(0, z0 / FAR)), far = Math.min(z1, FAR); if (!end) this.rings.push({ ...o, z: z1 });
+      g.beginPath(); g.rect(v.x, v.y, v.w, v.h); this.hoop(o); g.fillStyle = mix(wall[(((i + base) % wall.length) + wall.length) % wall.length], LIGHT, k ** 0.8); g.fill('evenodd');
+      this.poly([this.p(-EDGE, 0, z0), this.p(EDGE, 0, z0), this.p(EDGE, 0, far), this.p(-EDGE, 0, far)], mix(T.line, LIGHT, k));
+      for (const l of [-1, 0, 1]) this.poly([this.p(l - 0.46, 0, z0), this.p(l + 0.46, 0, z0), this.p(l + 0.46, 0, far), this.p(l - 0.46, 0, far)], mix(((i + base) & 1) ? '#ffeec4' : COL.cream, LIGHT, k));
+      if (z1 < FAR * 0.7) { g.globalAlpha = 0.6 * (1 - Math.max(0, z1) / FAR); this.poly([this.p(-EDGE, 0, z1 - 0.05), this.p(EDGE, 0, z1 - 0.05), this.p(EDGE, 0, z1 + 0.05), this.p(-EDGE, 0, z1 + 0.05)], T.line); g.globalAlpha = 1; }
+      const here = z => z - 0.5 >= edge(i) && z - 0.5 < z1;
+      // A bright bar joins moves that belong together.
+      for (const z of bars) if (here(z)) for (const [e, c] of [[0.2, T.line], [0.12, '#fff']]) this.poly([this.p(-EDGE, 0, z - e), this.p(EDGE, 0, z - e), this.p(EDGE, 0, z + e), this.p(-EDGE, 0, z + e)], c);
+      for (const d of deep) if (here(d.z)) show(d.it, d.z);
     }
-    for (let i = last - 1; i >= first; i--) { const z = edge(i); if (z < -CAM_Z + 0.6 || z > FAR * 0.7) continue; g.globalAlpha = 0.6 * (1 - Math.max(0, z) / FAR); this.poly([this.p(-1.85, 0, z - 0.05), this.p(1.85, 0, z - 0.05), this.p(1.85, 0, z + 0.05), this.p(-1.85, 0, z + 0.05)], T.line); g.globalAlpha = 1; }
-    // A bright bar joins moves that belong together.
-    for (const p of this.pairs || []) { const z = (p - t) * speed; if (z > 0 && z < FAR * 0.6) for (const [e, c] of [[0.2, T.line], [0.12, '#fff']]) this.poly([this.p(-1.85, 0, z - e), this.p(1.85, 0, z - e), this.p(1.85, 0, z + e), this.p(-1.85, 0, z + e)], c); }
     // Where the buttons land.
     if (!ch.seated) for (const l of [-1, 0, 1]) { const f = body ? ['L', 'R'].filter(k => column(body, k) === l) : []; this.pad(l, 0, 0.44, null, f.length ? 1 : 0.45, f.length === 1 ? f[0] : null); }
 
-    const list = (this.items || []).filter(i => { const z = (i.m.t - t) * speed; return z < FAR * 0.8 && z > -2.6 - (i.m.hold || 0) * speed && !(i.done && i.done !== 'miss'); }).sort((a, b) => b.m.t - a.m.t);
     for (const it of (this.items || []).filter(i => i.m.keep && !i.kept && i.m.t - t < FAR * 0.8 / speed && i.m.t + i.m.keep > t).reverse()) this.ribbon(it, t, body);
     let drawn = false;
     for (const it of list) {
       const z = (it.m.t - t) * speed;
       if (z <= 0 && !drawn) { drawn = true; if (body) this.avatar(body); }
-      g.globalAlpha = z < 0 ? Math.max(0, 1 + z / 2.6) * 0.7 : Math.min(1, (FAR * 0.8 - z) / 6);
-      this.item(it, z, t); g.globalAlpha = 1;
+      if (z <= DEEP) show(it, z);
     }
     if (!drawn && body) this.avatar(body);
     this.effects(); if (!opt.quiet) this.prompt(t, list, spb);
@@ -148,13 +165,14 @@ export class Renderer {
   }
   // A hold: a line from the button or ball to the moment to let go. It gets brighter while the player holds.
   ribbon({ m, lane }, t, body) {
-    const g = this.g, z0 = (m.t - t) * this.speed, z1 = Math.min(FAR * 0.8, (m.t + m.keep - t) * this.speed), a = Math.max(0, z0), c = COL[m.hand || m.foot], on = z0 <= 0 && body && keeping(body, m), late = z0 < -0.35 * this.speed && !on;
+    const g = this.g, z0 = (m.t - t) * this.speed, whole = Math.min(FAR * 0.8, (m.t + m.keep - t) * this.speed), a = Math.max(0, z0), c = COL[m.hand || m.foot], on = z0 <= 0 && body && keeping(body, m), late = z0 < -0.35 * this.speed && !on;
     let x = m.x, y = 0.03, w = 0.2;
     if (m.hand) { const b = ballAt(m); x = (z0 <= 0 && body ? (body.lSh[0] + body.rSh[0]) / 2 : lane) + b[0]; y = 2.65 + b[1]; w = 0.17; }
+    let z1 = Math.max(0, whole); while (z1 > 9 && z1 > a && !this.seen(this.p(x, y, z1), z1)) z1 -= 0.5; if (z1 <= a) return; // the part behind the bend is hidden
     const n = Math.max(1, Math.ceil((z1 - a) / 1.5)), side = (s, w) => Array.from({ length: n + 1 }, (_, i) => this.p(x + s * w, y, a + (z1 - a) * i / n)), band = (w, c) => this.poly([...side(-1, w), ...side(1, w).reverse()], c);
     g.save(); g.globalAlpha = late ? 0.4 : 0.92; band(w + 0.07, on ? COL.step : '#fff'); band(w, c); if (on) { g.globalAlpha = 0.45; band(w * 0.4, '#fff'); }
     g.globalAlpha = late ? 0.4 : 1; const e = this.p(x, y, z1), r = (w + 0.09) * e[2]; // the end: a bar across
-    if (z1 < FAR * 0.8) { g.beginPath(); m.hand ? g.arc(e[0], e[1], r, 0, 7) : g.ellipse(e[0], e[1], r * 1.3, r * 0.55, 0, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = r * 0.35; g.strokeStyle = c; g.stroke(); }
+    if (whole < FAR * 0.8 && z1 === whole) { g.beginPath(); m.hand ? g.arc(e[0], e[1], r, 0, 7) : g.ellipse(e[0], e[1], r * 1.3, r * 0.55, 0, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = r * 0.35; g.strokeStyle = c; g.stroke(); }
     if (z0 <= 0) { // where the hand or foot has to stay
       const q = this.p(x, y, 0), R = (m.hand ? 0.42 : 0.4) * q[2] * (on && !this.calm ? 1 + 0.05 * Math.sin(t * 14) : 1);
       g.beginPath(); m.hand ? g.arc(q[0], q[1], R, 0, 7) : g.ellipse(q[0], q[1], R, R * 0.8, 0, 0, 7); g.lineWidth = 0.1 * q[2]; g.strokeStyle = on ? COL.step : c; if (on) { g.fillStyle = c; g.globalAlpha = 0.5; g.fill(); g.globalAlpha = 1; } g.stroke();

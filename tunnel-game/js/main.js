@@ -2,6 +2,8 @@ import { placeholderChart } from './chart.js';
 import { blip } from './music.js';
 import { Timing, Claps, NEED, BEAT } from './timing.js';
 import { Dinger, ON_TIME } from './ding.js';
+import { Drum } from './drum.js';
+import { drift } from './drift.js';
 import { SONGS, LEVELS, fileSong, prepare } from './songs.js';
 import { framing, Calibration, COLUMN, COLUMN_TWO, normalise, puppet, points, JOINTS } from './body.js';
 import { Judge, Team, forTwo, band, satisfied, column, TUNE, progress, setMoveSize, ballAt } from './judge.js';
@@ -29,7 +31,7 @@ let ctx, src, fade, startAt = 0, lag = 0, mode = 'title', source = 'demo';
 const levels = ['level', 'level2'].map(k => { const v = store.get(k, 2); return LEVELS.some(l => l.id === v) ? v : 2; }); // older saves held a word
 let players = ['one', 'team', 'versus'].includes(store.get('players', 'one')) ? store.get('players', 'one') : 'one';
 let song = SONGS.find(s => s.id === store.get('song', 'bounce')) || SONGS.find(s => s.id === 'bounce'), short = store.get('short', true);
-let names = store.get('names', true) !== false, ding = store.get('ding', true) !== false; // the moves in words at the top, and the sound for a move on time
+let names = store.get('names', true) !== false, ding = store.get('ding', true) !== false, drums = store.get('drums', false) === true, drum = null; // the moves in words at the top, and the sound for a move on time
 let practice = !!song.wait || !!store.get('practice', false); // the tunnel waits at each move, with any song
 const waits = () => !!song.wait || (practice && !song.learn);
 let delay = store.get('delay', null), picture = store.get('picture', 0);      // seconds
@@ -61,7 +63,7 @@ function playBuffer(b, lead, cut, loop) {
   if (loop) { src.loop = true; src.loopEnd = Math.min(b.duration, ready.loop || BARS * 240 / ready.charts[0].bpm); fade.gain.value = 0.45; }
   else if (cut) { fade.gain.setValueAtTime(1, startAt + cut - TAIL + 0.2); fade.gain.linearRampToValueAtTime(0, startAt + cut); }
 }
-function stopSound() { try { src?.stop(); } catch { } src = null; dinger?.stop(); dinger = null; }
+function stopSound() { try { src?.stop(); } catch { } src = null; dinger?.stop(); dinger = null; drum?.stop(); drum = null; }
 
 /* ---------- screens ---------- */
 function show(m) {
@@ -81,10 +83,14 @@ function pickPlayers(v) {
   $('playersNote').textContent = { one: '', team: 'Side by side, one shared score. Land the same beat together for a bonus.', versus: 'Side by side, highest score wins. Pick a level each to make it fair.' }[v]; $('playersNote').hidden = !isTwo();
 }
 const wordsUi = words.init({ changed: () => wordsUi.songPicked(song), async sound(s) { await audio(); s.sound ||= s.buffer || await ctx.decodeAudioData(await s.file.arrayBuffer()); return { ctx, buffer: s.sound }; } });
+// Under the song's name: who made it, and once the game has listened to it, whether its speed changes too much.
+function songLine() {
+  const d = drift(song.analysis); $('songBy').classList.toggle('warn', !!d?.much); $('songBy').textContent = d?.much ? `This song speeds up and slows down, from about ${d.low} to ${d.high} beats a minute. Moves may slip off the beat. Turn on the bass drum to check.` : song.by;
+}
 function pickSong(s) {
   song = s; if (s.id !== 'file') store.set('song', s.id);
   let o = $('song').querySelector('[value=file]'); if (s.id === 'file') { if (!o) { o = new Option('', 'file'); $('song').prepend(o); } o.textContent = s.title; }
-  $('song').value = s.id; $('songNow').textContent = s.title; $('songBy').textContent = s.by; say(''); library.songPicked(s); wordsUi.songPicked(s);
+  $('song').value = s.id; $('songNow').textContent = s.title; songLine(); say(''); library.songPicked(s); wordsUi.songPicked(s);
   if (s.wait) setPractice(true); else setPractice(practice);
   $('levels0').hidden = !!s.learn; $('levels1').hidden = !!s.learn || !isTwo(); $('short').closest('label').hidden = !!s.learn;
 }
@@ -301,10 +307,11 @@ function beginLevel(msg) {
   for (const p of inPlay) { p.seen = now; p.judge = new (ready.wait ? Waiter : Judge)(p.chart, (m, grade, dt) => { p.R.burst(m, grade); if (grade !== 'miss' && !m.told && dt - (ready.wait && source === 'camera' ? delay : 0) <= Math.min(ON_TIME, p.judge.pw ?? 1)) dingFor(m); }); p.judge.onEarly = dingFor; p.R.names = names; }
   pace = ready.wait ? -3.2 : null; pacer = ready.wait && new Pacer(60 / ready.charts[0].bpm); $('skip').hidden = true;
   team = inPlay.length > 1 && !ready.wait ? new Team(one.judge, second.judge) : null;
+  if (!custom && drift(song.analysis)?.much) msg ||= 'This song changes speed, so moves may slip off the beat';
   toast = msg ? { s: msg, at: now } : null;
   lyrics = custom ? null : words.wordsOf(song)?.lines.map(l => ({ t: ready.place ? ready.place(l.t) : l.t, end: l.end && (ready.place ? ready.place(l.end) : l.end), s: l.s })); if (!lyrics?.length) lyrics = null; for (const p of all) p.R.drop = lyrics ? 0.045 : custom ? 0 : 0.02;
   show('play'); finale = Math.max(0, ...inPlay.flatMap(p => p.chart.moves.map(m => m.t + (m.keep || m.hold || 0)))) || one.chart.durationSec; fading = false;
-  playBuffer(ready.buffer, 3.2, finale + TAIL, ready.wait); { const c = one.chart, spb = 60 / c.bpm; dinger = new Dinger(ctx, startAt, ready.wait || !c.beats?.length ? null : c.beats, spb); }
+  playBuffer(ready.buffer, 3.2, finale + TAIL, ready.wait); { const c = one.chart, spb = 60 / c.bpm; dinger = new Dinger(ctx, startAt, ready.wait || !c.beats?.length ? null : c.beats, spb); if (drums) { drum = new Drum(ctx, startAt, dinger.beats, spb, ready.wait ? Infinity : finale + TAIL); drum.tick(); } }
   if (!custom) library.songStarted({ song, source, levels: inPlay.map(p => levels[p.i]) });
 }
 const stars = n => { $('rStars').innerHTML = [1, 2, 3].map(i => `<svg viewBox="0 0 24 24" class="${i <= n ? 'on' : ''}"><path d="M12 1.8l3.1 6.6 7.1.9-5.2 5 1.3 7.1L12 17.9l-6.3 3.5L7 14.3l-5.2-5 7.1-.9z"/></svg>`).join(''); $('rStars').setAttribute('aria-label', n + ' of 3 stars'); };
@@ -336,7 +343,7 @@ async function pause(by) {
   $('pText').textContent = by === 'lost' ? 'Step back into view and the song carries on.' : 'Press P or Resume to carry on.'; show('paused');
 }
 async function resume() { if (mode !== 'paused') return; pausedBy = null; inPlay.forEach(p => { p.seen = performance.now(); p.judge?.pause?.(); }); await ctx.resume(); show('play'); }
-function home() { stopSound(); hush(); endTiming(); ctx?.resume(); if (!pointer.on) tracker.stop(); pose = null; all.forEach(p => p.body = p.cal = p.lm = null); custom = null; inPlay = [one]; showTitle(); show('title'); }
+function home() { stopSound(); hush(); endTiming(); ctx?.resume(); if (!pointer.on) tracker.stop(); pose = null; all.forEach(p => p.body = p.cal = p.lm = null); custom = null; inPlay = [one]; showTitle(); songLine(); show('title'); }
 
 /* ---------- body input ---------- */
 tracker.onpose = p => {
@@ -438,6 +445,7 @@ export function frame(now) {
     R.text(i < LISTEN ? String(Math.max(1, Math.min(LISTEN, LISTEN - i))) : `Claps seen: ${clap.count}`, cx, H * 0.87, u * 0.075, COL.step); return;
   }
   // play, paused, results
+  if (mode === 'play') drum?.tick();
   if (pace !== null && mode === 'play') pace = pacer.step(musicNow(), inPlay.map(p => p.judge));
   const t = songNow(), end = finale;
   if (mode === 'play') {
@@ -643,8 +651,8 @@ addEventListener('pointerdown', e => { if (!$('songList').hidden && !e.target.cl
 $('song').onchange = e => { if (e.target.value !== 'file') pickSong(SONGS.find(s => s.id === e.target.value)); };
 $('file').onchange = e => { if (e.target.files[0]) pickSong(fileSong(e.target.files[0])); e.target.value = ''; };
 $('practice').onchange = e => { const on = e.target.checked; if (!on && song.wait) { practice = false; pickSong(SONGS.find(s => s.id === 'bounce')); } else setPractice(on); say(on ? 'Practice is on. The song plays slower, and the tunnel waits for you at each move.' : ''); };
-function setExtras(n, d) { names = n; ding = d; store.set('names', n); store.set('ding', d); $('names').checked = n; $('ding').checked = d; }
-setExtras(names, ding); for (const k of ['names', 'ding']) $(k).onchange = () => setExtras($('names').checked, $('ding').checked);
+function setExtras(n, d, b) { names = n; ding = d; drums = b; store.set('drums', b); $('drums').checked = b; store.set('names', n); store.set('ding', d); $('names').checked = n; $('ding').checked = d; }
+setExtras(names, ding, drums); for (const k of ['names', 'ding', 'drums']) $(k).onchange = () => setExtras($('names').checked, $('ding').checked, $('drums').checked);
 $('short').checked = short; $('short').onchange = e => { short = e.target.checked; store.set('short', short); };
 $('play').onclick = () => start('camera'); $('keys').onclick = () => start('keys'); $('demo').onclick = () => start('demo');
 $('again').onclick = () => beginLevel(); $('menu').onclick = home; $('quit').onclick = home; $('resume').onclick = resume; $('pMenu').onclick = home;
@@ -663,10 +671,10 @@ pickLevel(0, levels[0]); pickLevel(1, levels[1]); pickMoves(0); pickMoves(1); pi
 
 // RESET puts the choices on the start page back to how a new player finds them. Points, unlocked looks, favorites,
 // the song list and the timing of the camera stay. Pressing the button again right after brings the choices back.
-const choices = () => ({ song, short, practice, names, ding, levels: [...levels], players, opts: all.map(p => ({ ...p.opts })), looks: all.map(p => ({ ...p.R.look })), color: TUNNEL.color.now, shape: TUNNEL.shape.now });
-const FRESH = { song: SONGS.find(s => s.id === 'bounce'), short: true, practice: false, names: true, ding: true, levels: [2, 2], players: 'one', opts: [clean(), clean()], looks: [cleanLook(null, 0), cleanLook(null, 1)], color: 'teal', shape: 'round' };
+const choices = () => ({ song, short, practice, names, ding, drums, levels: [...levels], players, opts: all.map(p => ({ ...p.opts })), looks: all.map(p => ({ ...p.R.look })), color: TUNNEL.color.now, shape: TUNNEL.shape.now });
+const FRESH = { song: SONGS.find(s => s.id === 'bounce'), short: true, practice: false, names: true, ding: true, drums: false, levels: [2, 2], players: 'one', opts: [clean(), clean()], looks: [cleanLook(null, 0), cleanLook(null, 1)], color: 'teal', shape: 'round' };
 function choose(c) {
-  setExtras(c.names, c.ding); practice = c.practice; short = c.short; $('short').checked = short; store.set('short', short); pickTunnel(TUNNEL.color, c.color); pickTunnel(TUNNEL.shape, c.shape);
+  setExtras(c.names, c.ding, c.drums); practice = c.practice; short = c.short; $('short').checked = short; store.set('short', short); pickTunnel(TUNNEL.color, c.color); pickTunnel(TUNNEL.shape, c.shape);
   for (const i of [0, 1]) { pickLevel(i, c.levels[i]); pickLook(i, c.looks[i]); pickMoves(i, c.opts[i]); }
   pickSong(c.song); pickPlayers(c.players); showTitle();
 }
@@ -680,4 +688,4 @@ $('reset').onclick = e => {
 for (const ev of ['click', 'change']) $('title').addEventListener(ev, e => { if (before && e.target.closest('button, input, [role=option]')) { plain(); if (ev === 'change') say(''); } });
 
 // For other code: tunnelGame.load(moveList, audioBuffer) then start('camera' | 'keys' | 'demo').
-window.tunnelGame = { get timing() { return timing; }, get dinger() { return dinger; }, pointer, previewing, tracker, pair, all, load(c, b) { custom = { charts: [c], buffer: b, cut: 0 }; }, start, frame, clapResult, state: () => ({ music: musicNow(), mode, source, players, level: levels[0], chart: one.chart, song: song.title, note: $('note').textContent, delay, t: songNow(), body: one.body, setup: inPlay.map(p => p.msg), claps: clap?.hits, fps: tracker.fps, tracking: tracker.mode, tests: one.tests?.filter(x => x.on).map(x => x.s), shown: one.shown?.s, peak: one.peak, hint: one.hint, team: team?.score, summary: one.judge?.summary(), moves: one.judge?.moves }) };
+window.tunnelGame = { get drum() { return drum; }, get timing() { return timing; }, get dinger() { return dinger; }, pointer, previewing, tracker, pair, all, load(c, b) { custom = { charts: [c], buffer: b, cut: 0 }; }, start, frame, clapResult, state: () => ({ music: musicNow(), mode, source, players, level: levels[0], chart: one.chart, song: song.title, note: $('note').textContent, delay, t: songNow(), body: one.body, setup: inPlay.map(p => p.msg), claps: clap?.hits, fps: tracker.fps, tracking: tracker.mode, tests: one.tests?.filter(x => x.on).map(x => x.s), shown: one.shown?.s, peak: one.peak, hint: one.hint, team: team?.score, summary: one.judge?.summary(), moves: one.judge?.moves }) };
