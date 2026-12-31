@@ -1,0 +1,6 @@
+// Is the light at the end of the tunnel the same color all the time? Looks at the middle of it, through three songs.
+import {open,s} from './lib.mjs';const [b,g]=await open({});
+console.log(await g.evaluate(async()=>{const {prepare,SONGS}=await import('/js/songs.js'),{Renderer}=await import('/js/render.js');const c=document.createElement('canvas');c.width=1280;c.height=720;const q=c.getContext('2d',{willReadFrequently:true}),out=[];
+for(const id of ['bounce','snap','ukulele']){const k={...(await prepare(SONGS.find(x=>x.id===id),[{level:3,opts:{use:'all'}}],true,new AudioContext(),()=>{})).charts[0],moves:[]},R=new Renderer(q);R.setChart(k);R.calm=true;R.view(0,0,1280,720);const mid=new Set(),jump=[];let was=null;
+for(let i=0;i<900;i++){R.draw(10+i/60,null,{speed:5.8,quiet:true});const o=R.ringAt(46),d=q.getImageData(o.x|0,(o.y-o.r*.4)|0,1,1).data;mid.add([d[0],d[1],d[2]].join());const e=q.getImageData(o.x|0,(o.y-o.r*1.04)|0,1,1).data;if(was)jump.push(Math.abs(e[0]-was[0])+Math.abs(e[1]-was[1])+Math.abs(e[2]-was[2]));was=e}
+out.push(id+' colors in the light: '+[...mid].join(' | ')+', biggest step just beside it: '+Math.max(...jump))}return out.join('\n')}));await b.close();s.kill();process.exit()

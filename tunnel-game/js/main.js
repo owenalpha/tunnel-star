@@ -460,7 +460,7 @@ export function frame(now) {
     if (t > end + TAIL) return endLevel();
   }
   const n = inPlay.length, w = W / n;
-  inPlay.forEach((p, i) => { p.R.view(i * w, 0, w, H); p.R.draw(Math.min(t + picture, end + 2, pace === null ? Infinity : Math.min(...inPlay.map(q => q.judge.next?.t ?? Infinity))), p.body, { pulse: pace === null ? undefined : musicNow() + picture, speed: SPEED[band(p.chart.level)], quiet: mode !== 'play' }); });
+  inPlay.forEach((p, i) => { p.R.view(i * w, 0, w, H); p.R.draw(Math.min(t + picture, end + 2, pace === null ? Infinity : Math.min(...inPlay.map(q => q.judge.next?.t ?? Infinity))), p.body, { speed: SPEED[band(p.chart.level)], quiet: mode !== 'play' }); });
   if (two) divider(H);
   if (mode === 'results') return;
   const pad = u * 0.045, vu = Math.min(H, w * 0.75); g.fillStyle = 'rgba(16,49,58,.35)'; g.fillRect(0, 0, W, H * 0.016); g.fillStyle = COL.step; g.fillRect(0, 0, W * Math.max(0, Math.min(1, t / end)), H * 0.016);

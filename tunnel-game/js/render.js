@@ -128,7 +128,7 @@ export class Renderer {
     this.bend = this.calm ? 0 : Math.sin(t * 0.35) * 0.35;
     g.save(); g.beginPath(); g.rect(v.x, v.y, v.w, v.h); g.clip();
     const sec = ch.sections.find(s => t < s.end) || ch.sections[ch.sections.length - 1], T = TUNNELS[this.tunnel || tunnel], wall = T[sec.energy] || T.mid;
-    const G = grid(ch), now = opt.pulse === undefined ? G.beat(t) : opt.pulse / spb, beat = Math.max(0, 1 - (((now % 1) + 1) % 1) * 2.2);
+    const G = grid(ch);
     this.hole = hole(this.shape || shape);
     const base = G.ring(t), edge = i => (G.time(base + i) - t) * speed, first = Math.floor(-CAM_Z / speed / spb) - 1, NEAR = -CAM_Z + 0.5; let last = 0; while (edge(last) < FAR) last++;
     const list = (this.items || []).filter(i => { const z = (i.m.t - t) * speed; return z < FAR * 0.8 && z > -2.6 - (i.m.hold || 0) * speed && !(i.done && i.done !== 'miss'); }).sort((a, b) => b.m.t - a.m.t);
@@ -136,7 +136,7 @@ export class Renderer {
     const deep = list.map(it => ({ z: (it.m.t - t) * speed, it })).filter(o => o.z > DEEP), bars = (this.pairs || []).map(p => (p - t) * speed).filter(z => z > 0 && z < FAR * 0.6);
     // From the far end to the near one, each layer over the one behind it: the light, then for every beat a piece of wall, its piece of track and
     // the moves on it. The wall is everything around the hole at its far end, so in a bend it hides what is behind it.
-    g.fillStyle = mix('#fff3bf', '#ffffff', beat); g.fillRect(v.x, v.y, v.w, v.h); this.rings = [];
+    g.fillStyle = LIGHT; g.fillRect(v.x, v.y, v.w, v.h); this.rings = [];
     for (let i = last - 1; i >= first; i--) {
       const z1 = edge(i + 1), z0 = Math.max(NEAR, edge(i)); if (z1 <= z0) continue;
       const end = i === last - 1, o = this.ringAt(end ? FAR : z1), k = Math.min(1, Math.max(0, z0 / FAR)), far = Math.min(z1, FAR); if (!end) this.rings.push({ ...o, z: z1 });
