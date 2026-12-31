@@ -1,0 +1,6 @@
+Songs that come with the game ZIP. They are not in the GitHub repository; the README says how to add them.
+
+Music: Happy Clappy Ukulele by Shane Ivers - https://www.silvermansound.com
+Music: Bumbumbum by Shane Ivers - https://www.silvermansound.com
+Music: Snap Happy by Shane Ivers - https://www.silvermansound.com
+Licensed under Creative Commons Attribution 4.0 - https://creativecommons.org/licenses/by/4.0/

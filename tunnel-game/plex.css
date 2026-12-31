@@ -1,0 +1,15 @@
+/* Plex tab in "Your songs". Uses the colours set in style.css and the tabs from library.css. */
+.plex,.plexBody{display:grid;gap:16px;align-content:start}.plex h3{margin:6px 0 0;color:#fff;font:400 clamp(22px,2.2vw,32px)/1.1 "Lilita One","Arial Rounded MT Bold",sans-serif;overflow-wrap:anywhere}
+.plexBar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}.plexBar:empty{display:none}.plexBar input[type=search]{flex:1 1 220px;min-height:48px;padding:8px 18px;border:0;border-radius:24px;background:#fff;color:var(--ink);font:600 17px Nunito,"Trebuchet MS",sans-serif}
+.plex select{width:auto;max-width:240px}
+.plexNote{justify-self:start;background:var(--sun);padding:8px 16px;border-radius:22px}.plexNote button{margin-left:8px}
+.plexBox{background:var(--cream);border-radius:32px;padding:clamp(20px,3vw,40px);display:grid;gap:14px;justify-items:start;max-width:720px}.plexBox h3{color:var(--ink)}.plexBox p{font-size:18px}.plexBox a{font-weight:800;display:inline-grid;place-items:center;min-height:44px;padding:8px 18px;border-radius:22px;background:var(--sun)}.plexBox .row button:not(.big){background:#ead9ae}
+.plexWait{color:#fff;font-size:20px;padding:24px 0}
+.plexGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(140px,13vw,210px),1fr));gap:16px}
+.plexCard{display:grid;align-content:start;justify-items:start;text-align:left;gap:2px;padding:0 0 12px;border-radius:24px;overflow:hidden}.plexCard strong,.plexCard>span:last-child:not(.plexArt){padding:0 14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.plexCard strong{font:400 19px/1.15 "Lilita One","Arial Rounded MT Bold",sans-serif}.plexCard>span:not(.plexArt){font-weight:600;font-size:15px}
+.plexArt{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:1;margin-bottom:8px;background:var(--teal);color:#fff;font:400 64px/1 "Lilita One","Arial Rounded MT Bold",sans-serif}.plexArt img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.plexHead{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}.plexHead>div{flex:1 1 200px;color:#fff}.plexHead h3{margin:0}.plex .big{font-size:20px;padding:8px 22px}
+.plexSongs{list-style:none;margin:0;padding:0;display:grid;gap:8px}.plexSongs li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px;background:var(--cream);border-radius:22px;padding:10px 14px 10px 20px}.plexSongs li>div{display:grid}
+.plexSongs strong{font-size:18px;overflow-wrap:anywhere}.plexSongs span{font-size:15px}.plexSongs button{min-width:104px}.plexSongs button:not(.big){background:#ead9ae}.plexSongs button:disabled{cursor:default;opacity:.7}.plexSongs .no div{opacity:.65}
+.plexMore{justify-self:center;font-size:18px;padding:10px 32px}

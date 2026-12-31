@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Song to dance steps</title>
+<meta name="claude:search" content="A test bench for a body-controlled rhythm game. Pick a song file and the page finds its beat, then makes a move list at five difficulty levels: steps with either foot in three columns, two-foot slides, turns, jumps, knee lifts, balls to hit or grab, twists, ducks and combinations. Play it back on a blue three-lane stage with a small figure showing each move, and compare the levels on coloured timelines. Similar to a DDR or Beat Saber chart previewer.">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10133a);--ink:light-dark(#14184a,#f2f4ff);--soft:light-dark(#565b86,#b3b9e6);--line:light-dark(#d5d9f5,#343a7c);--pick:light-dark(#2438d6,#ffd23f);--onpick:light-dark(#fff,#14184a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Fredoka,"Trebuchet MS",sans-serif;overflow-x:clip}
+#stage{background:#2438d6;color:#fff}
+#stage canvas{display:block;width:100%;height:min(56vh,520px)}
+.wrap{max-width:1240px;margin:auto;padding:16px max(4vw,16px)}
+header{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline;justify-content:space-between}
+h1{font-size:32px;line-height:1.05;margin:0;font-weight:600}h2{font-size:22px;margin:0 0 4px;font-weight:600}
+p{margin:4px 0;max-width:68ch}.soft{color:var(--soft)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+button,.file{font:500 16px Fredoka,"Trebuchet MS",sans-serif;min-height:44px;padding:8px 16px;border-radius:22px;border:2px solid var(--line);background:transparent;color:inherit;cursor:pointer;display:inline-flex;align-items:center}
+button[aria-pressed=true],#play{background:var(--pick);border-color:var(--pick);color:var(--onpick)}
+button:focus-visible,.file:focus-within{outline:3px solid #ff5d8f;outline-offset:2px}button:disabled{opacity:.5;cursor:default}
+.file input{position:absolute;opacity:0;width:1px}
+label.tick{display:inline-flex;gap:8px;align-items:center;min-height:44px}label.tick input{width:20px;height:20px}.tick select{font:inherit;padding:8px 10px;border-radius:10px;color:#14184a;background:#fff;border:0}
+.lev{display:grid;grid-template-columns:160px minmax(0,1fr);gap:4px 16px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.lev button{justify-content:center}.lev canvas{width:100%;height:62px;display:block;cursor:pointer}#parts{height:34px}.lev strong{text-align:center;font-weight:500}.lev p{grid-column:2;font-size:14px;margin:0}
+@media(max-width:600px){.lev{grid-template-columns:minmax(0,1fr)}.lev p{grid-column:1}}
+#status{min-height:24px}a{color:inherit}
+</style></head><body>
+<div id="stage"><div class="wrap"><header><h1>Song to dance steps</h1><span id="info"></span></header></div><canvas id="view" role="img" aria-label="Moves coming towards the player"></canvas></div>
+<main class="wrap">
+<div class="row"><button id="play" disabled>Play</button><label class="file">Choose a song<input id="file" type="file" accept="audio/*"></label><button id="remix" disabled>Different moves</button><button id="slow" disabled>Halve the beat</button><button id="fast" disabled>Double the beat</button><label class="tick"><input id="click" type="checkbox">Click on every beat</label></div>
+<div class="row"><label class="tick">Moves <select id="use"><option value="all">All moves</option><option value="feet">Feet only</option><option value="arms">Arms only</option></select></label><label class="tick">Footwork <select id="footwork"><option value="auto">Match the song</option><option value="steps">Mostly single steps</option><option value="mixed">Mixed</option><option value="jumpy">Jumpy, both feet</option></select></label><label class="tick"><input id="nojump" type="checkbox">No jumps</label><label class="tick"><input id="noduck" type="checkbox">No ducks</label><label class="tick"><input id="noturn" type="checkbox">No turns</label><label class="tick"><input id="nolift" type="checkbox">No leg lifts</label><label class="tick"><input id="notwist" type="checkbox">No twists</label><label class="tick"><input id="nocombo" type="checkbox">No combos</label><label class="tick"><input id="hold" type="checkbox" checked>Holds</label></div>
+<p id="status" class="soft" role="status">Loading the sample song…</p>
+<h2>Five levels from the same song</h2>
+<p class="soft">Each foot has its own color and letter, and stays in the column where it lands. A bar between two feet means they land together. Each mark is a move. Taller background means a stronger part of the song. Tap a timeline to jump to that spot.</p>
+<div class="lev"><strong>Song parts</strong><canvas id="parts" role="img" aria-label="Parts of the song that sound alike"></canvas><p class="soft">Parts with the same letter sound alike and use the same pattern of moves. Straight repeats are mirrored, and every fourth one gets its own ending.</p></div>
+<div id="levels"></div>
+<div class="row"><button id="copy" disabled>Copy this move list</button></div>
+<p class="soft">Your song stays on this device. Sample music: <a href="https://www.silvermansound.com/free-music/bumbumbum">Bumbumbum</a> by Shane Ivers, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, re-encoded to a smaller file.</p>
+</main>
+<script src="levels.js"></script><script src="analyze.js"></script><script src="generate.js"></script><script src="check.js"></script>
+<script>{
+const $ = id => document.getElementById(id), LV = StepLevels.LEVELS, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const COL = { step: '#b6f03c', slide: '#ffd23f', turn: '#ff7a45', lift: '#7fd4ff', hit: '#ff5d8f', grab: '#ff9a3d', jump: '#3fe0c5', duck: '#c9a2ff', twist: '#ffffff' };
+const FOOT = { L: '#6fb7ff', R: '#ff8fb8' };
+const S = { level: 2, seed: 0, song: null, lists: [], buf: null, mono: null, title: '', pos: 0, node: null, t0: 0 };
+let ctx = null, clicked = -1, job = 0;
+const audio = () => ctx || (ctx = new (window.AudioContext || window.webkitAudioContext)());
+const list = () => S.lists[S.level - 1];
+// The song time being heard right now, allowing for the delay between the browser and the speaker.
+const now = () => S.node ? Math.min(S.buf.duration, Math.max(S.pos, S.pos + ctx.currentTime - S.t0 - (ctx.outputLatency || 0))) : S.pos;
+
+function halt() { if (!S.node) return; const p = now(), n = S.node; S.node = null; n.onended = null; n.stop(); S.pos = p; $('play').textContent = 'Play'; }
+async function start() {
+  const c = audio(); await c.resume(); if (S.node || !S.buf) return;
+  if (S.pos > S.buf.duration - 0.5) S.pos = 0;
+  const n = c.createBufferSource(); n.buffer = S.buf; n.connect(c.destination);
+  S.t0 = c.currentTime; n.start(0, S.pos); S.node = n; clicked = S.pos;
+  n.onended = () => { if (S.node === n) { S.node = null; S.pos = 0; $('play').textContent = 'Play'; } };
+  $('play').textContent = 'Pause';
+}
+async function seek(t) { const on = !!S.node; halt(); S.pos = Math.max(0, Math.min(S.buf.duration - 1, t)); if (on) await start(); }
+
+const pause = () => new Promise(r => setTimeout(r, 30));
+async function load(data, title) {
+  const me = ++job; halt(); busy(true); say('Finding the beat in ' + title + '…');
+  try {
+    const buf = await audio().decodeAudioData(data); if (me !== job) return;
+    if (buf.duration < 20) throw new Error('short');
+    if (buf.duration > 900) throw new Error('long');
+    const mono = new Float32Array(buf.length);
+    for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) mono[i] += d[i] / buf.numberOfChannels; }
+    Object.assign(S, { buf, mono, title, pos: 0, seed: 0 }); await study(me);
+  } catch (e) {
+    if (me !== job) return; busy(!S.song);
+    say(e.message === 'short' ? 'That file is under 20 seconds, which is too short to build a level from.' : e.message === 'long' ? 'That file is over 15 minutes. Pick a single song.' : 'This browser could not read that file. Try an MP3 or WAV without copy protection.');
+  }
+}
+async function study(me, bpm) {
+  await pause(); if (me !== job) return;
+  S.song = SongAnalysis.analyze(S.mono, S.buf.sampleRate, { bpm });
+  if (S.song.beats.length < 32) throw new Error('beats');
+  make(); busy(false);
+  say(S.song.confidence === 'high' ? 'Ready. If the beat feels twice too fast or slow, halve or double it.' : 'The beat in this song is hard to hear, so moves may feel off. Turn on the clicks to check, then try halving or doubling the beat.');
+}
+function make() {
+  S.lists = LV.map(l => StepGenerator.generate(S.song, l.id, { title: S.title, seed: S.seed || '', use: $('use').value, noJumps: $('nojump').checked, noDucks: $('noduck').checked, noTurns: $('noturn').checked, noLifts: $('nolift').checked, noTwists: $('notwist').checked, noCombos: $('nocombo').checked, footwork: $('footwork').value, splits: true, holds: $('hold').checked }));
+  if ($('footwork').value === 'auto') $('footwork').options[0].text = 'Match the song (' + { steps: 'single steps', mixed: 'mixed', jumpy: 'jumpy' }[S.lists[0].footwork] + ')';
+  $('info').textContent = S.title + ', ' + Math.round(S.song.bpm) + ' beats a minute';
+  rows();
+}
+const say = t => $('status').textContent = t;
+const busy = b => ['play', 'remix', 'slow', 'fast', 'copy'].forEach(i => $(i).disabled = b);
+const redo = async k => { const b = S.song.bpm * k; if (b < 45 || b > 240) return say('That would be ' + Math.round(b) + ' beats a minute, which is outside the usable range.'); const p = now(), me = ++job; halt(); busy(true); say('Working out the beat again…'); try { await study(me, b); S.pos = p; } catch (e) { busy(false); say('That did not work for this song.'); } };
+
+const kind = StepLevels.kind, NAMES = { step: 'foot steps', slide: 'slides', turn: 'turns away and back', lift: 'knee lifts', hit: 'hits', grab: 'grabs', jump: 'jumps', duck: 'ducks', twist: 'twists' };
+$('levels').innerHTML = LV.map(l => `<div class="lev"><button data-l="${l.id}" id="lev${l.id}">${l.name}</button><canvas data-l="${l.id}" id="line${l.id}"></canvas><p class="soft" id="sum${l.id}"></p></div>`).join('');
+function size(c) { const d = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); } const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); return [g, w, h]; }
+const HUES = ['#ffd23f', '#ff5d8f', '#3fe0c5', '#c9a2ff', '#ff9a3d', '#7fd4ff', '#b6f03c', '#ffffff'];
+function parts() {
+  const L = list(); if (!L) return; const [g, w, h] = size($('parts')), many = {}; g.fillStyle = '#2438d6'; g.fillRect(0, 0, w, h);
+  for (const p of L.phrases) many[p.pattern] = (many[p.pattern] || 0) + 1;
+  const back = Object.keys(many).filter(k => many[k] > 1);
+  for (const p of L.phrases) { // parts heard only once stay plain
+    const x = p.start / L.durationSec * w, e = Math.min(w, p.end / L.durationSec * w), n = back.indexOf(p.pattern);
+    g.fillStyle = n < 0 ? '#4a5cf0' : HUES[n % HUES.length]; g.fillRect(x + 0.5, 2, e - x - 1, h - 4);
+    if (e - x > 11) { g.fillStyle = n < 0 ? '#ffffff' : '#14184a'; g.font = '600 13px Fredoka,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(p.pattern, (x + e) / 2, h / 2 + 1); }
+  }
+}
+function rows() {
+  parts();
+  LV.forEach(l => {
+    $('lev' + l.id).setAttribute('aria-pressed', l.id === S.level); const L = S.lists[l.id - 1]; if (!L) return;
+    $('sum' + l.id).textContent = 'Suits ' + l.ages + '. ' + L.stats.perSecond.toFixed(1) + ' moves a second' + (L.stats.combined ? ', ' + L.stats.combined + ' combinations' : '') + (L.stats.holds ? ', ' + L.stats.holds + ' holds' : '') + ': ' + Object.keys(NAMES).filter(k => L.stats.count[k]).map(k => L.stats.count[k] + ' ' + NAMES[k]).join(', ') + '.';
+    const [g, w, h] = size($('line' + l.id)); g.fillStyle = '#2438d6'; g.fillRect(0, 0, w, h);
+    for (const s of L.sections) { const q = { low: 0.25, mid: 0.55, high: 1 }[s.energy]; g.fillStyle = '#4a5cf0'; g.fillRect(s.start / L.durationSec * w, h - h * q, (s.end - s.start) / L.durationSec * w, h * q); }
+    const kinds = Object.keys(NAMES);
+    for (const m of L.moves) { g.fillStyle = COL[kind(m)]; g.fillRect(m.t / L.durationSec * w, 3 + kinds.indexOf(kind(m)) * (h - 6) / 9, Math.max(1.5, w / 700), (h - 6) / 9); }
+  });
+}
+new ResizeObserver(rows).observe($('levels'));
+
+const SIDE = { L: 'left', R: 'right' };
+const COLUMN = ['left', 'middle', 'right'];
+const DEEP = m => m.depth === 'front' ? 0.13 : m.depth === 'back' ? -0.13 : 0, HIGH = m => m.height === 'high' ? 1.75 : m.height === 'low' ? 0.68 : 1.05, ACROSS = m => m.lane === (m.hand === 'L' ? 1 : -1);
+const ONE = m => m.type === 'lift' ? SIDE[m.foot] + ' knee up' : m.type === 'step' ? SIDE[m.foot] + ' foot ' + COLUMN[m.lane + 1] : m.type === 'hit' ? SIDE[m.hand] + ' hand' + (m.swing ? ACROSS(m) ? ' low across' : ' high' : '') : m.type === 'grab' ? 'grab ' + SIDE[m.hand] : m.type === 'twist' ? 'twist ' + SIDE[m.dir] : m.type;
+const LABEL = ms => { const hands = ms.filter(m => m.type === 'hit'), turn = ms.find(m => m.turn), both = ms.filter(m => m.both), t = (turn ? [turn.facing === 'back' ? 'turn around' : 'turn back'] : both.length && both[0].depth ? [SIDE[both.find(m => m.depth === 'front').foot] + ' foot in front, ' + COLUMN[both[0].lane + 1]] : both.length ? ['feet ' + both.map(m => COLUMN[m.lane + 1]).join(' and ')] : []).concat(ms.filter(m => !m.both && (hands.length < 2 || m.type !== 'hit')).map(ONE), hands.length > 1 ? 'both hands' : []).join(' + ') + (ms.some(m => m.keep) ? ', hold' : ''); return t[0].toUpperCase() + t.slice(1); };
+function draw() {
+  requestAnimationFrame(draw);
+  const [g, w, h] = size($('view')), t = now(), L = list(), cx = w / 2, hor = h * 0.16, ground = h * 0.86, AHEAD = 3.2;
+  const lane = Math.min(w * 0.24, h * 0.42);
+  // z is 0 at the player and 1 at the far end of the tunnel.
+  const P = z => 1 / (1 + 7 * z), X = (x, z) => cx + x * lane * P(z), Y = (y, z) => hor + (ground - hor) * P(z) - y * lane * P(z);
+  g.fillStyle = '#2438d6'; g.fillRect(0, 0, w, h);
+  const quad = (a, b, c, d, f) => { g.fillStyle = f; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.lineTo(...c); g.lineTo(...d); g.fill(); };
+  quad([X(-1.5, -0.03), Y(0, -0.03)], [X(1.5, -0.03), Y(0, -0.03)], [X(1.5, 1), Y(0, 1)], [X(-1.5, 1), Y(0, 1)], '#1a29a8');
+  if (!L) return;
+  for (const b of L.beats) { const z = (b - t) / AHEAD; if (z < 0 || z > 1) continue; g.strokeStyle = 'rgba(255,255,255,' + 0.4 * (1 - z) + ')'; g.lineWidth = 2; g.beginPath(); g.moveTo(X(-1.5, z), Y(0, z)); g.lineTo(X(1.5, z), Y(0, z)); g.stroke(); g.beginPath(); g.moveTo(X(-1.9, z), Y(0, z)); g.lineTo(X(-1.9, z), Y(2.2, z)); g.lineTo(X(1.9, z), Y(2.2, z)); g.lineTo(X(1.9, z), Y(0, z)); g.stroke(); }
+  g.strokeStyle = 'rgba(255,255,255,.3)'; for (const x of [-1.5, -0.5, 0.5, 1.5]) { g.beginPath(); g.moveTo(X(x, 0), Y(0, 0)); g.lineTo(X(x, 1), Y(0, 1)); g.stroke(); }
+  // Where each foot stands after each move, and the middle of the body.
+  const standing = [], col = { L: 0, R: 0 }; for (const m of L.moves) { if (m.type === 'step') col[m.foot] = m.lane; standing.push((col.L + col.R) / 2); }
+  L.moves.forEach((m, i) => { const n = L.moves[i + 1]; if (n && n.t === m.t && m.both) standing[i] = standing[i + 1]; });
+  // A held hand target moves with the body.
+  const here = standing[L.moves.findLastIndex(m => m.t <= t)] || 0;
+  for (let i = L.moves.length - 1; i >= 0; i--) {
+    const m = L.moves[i], till = m.keep ? (m.t + m.keep - t) / AHEAD : -1; let z = (m.t - t) / AHEAD; if (till > 0) z = Math.max(0, z); if (z < -0.02 || z > 1) continue;
+    const p = P(z), c = COL[kind(m)]; g.globalAlpha = Math.min(1, (1 - z) * 4);
+    if (till > 0) { // the line that shows how long to stay
+      const e = Math.min(1, till), hx = (m.t <= t ? here : standing[i]) + m.lane * 0.62, x = m.foot ? m.lane + (m.foot === 'L' ? -0.2 : 0.2) : hx, y = m.foot ? 0.03 : HIGH(m), r = 0.11;
+      g.globalAlpha *= 0.75; quad([X(x - r, z), Y(y, z)], [X(x + r, z), Y(y, z)], [X(x + r, e), Y(y, e)], [X(x - r, e), Y(y, e)], m.foot ? FOOT[m.foot] : c); g.globalAlpha /= 0.75;
+      if (till < 1) { g.strokeStyle = '#fff'; g.lineWidth = Math.max(2, 0.06 * lane * P(e)); g.beginPath(); g.moveTo(X(x - r * 1.6, e), Y(y, e)); g.lineTo(X(x + r * 1.6, e), Y(y, e)); g.stroke(); }
+    }
+    if (m.foot) footMark(g, X(m.type === 'lift' ? standing[i] + (m.foot === 'L' ? -0.17 : 0.17) : m.lane + (m.foot === 'L' ? -0.2 : 0.2) * (m.facing === 'back' ? -1 : 1), z), Y(m.type === 'lift' ? 0.75 : 0.03 + DEEP(m), z), lane * p, m, FOOT[m.foot]);
+    if (m.both && m.foot === 'L') { const o = L.moves[i + 1], back = m.facing === 'back' ? -1 : 1, y = Y(0.03 + DEEP(m), z), y2 = Y(0.03 + DEEP(o), z), a = X(m.lane - 0.2 * back, z), b = X(o.lane + 0.2 * back, z); g.strokeStyle = COL[kind(m)]; g.lineWidth = 0.07 * lane * p; g.beginPath(); g.moveTo(a, y); g.lineTo(b, y2); g.stroke();
+      if (m.turn) { const x = (a + b) / 2, r = 0.3 * lane * p, k = m.turn === 'L' ? -1 : 1; g.beginPath(); g.ellipse(x, y - r * 1.6, r, r * 0.45, 0, 0.3, Math.PI * 1.7); g.stroke(); g.fillStyle = COL.turn; g.beginPath(); g.moveTo(x + k * r * 1.5, y - r * 1.6); g.lineTo(x + k * r * 0.8, y - r * 2); g.lineTo(x + k * r * 0.8, y - r * 1.2); g.fill(); } }
+    if (m.type === 'jump') { g.fillStyle = c; g.fillRect(X(-1.5, z), Y(0.28, z), 3 * lane * p, 0.28 * lane * p); quad([X(-1.5, z), Y(0.28, z)], [X(1.5, z), Y(0.28, z)], [X(1.5, z + 0.03), Y(0.28, z + 0.03)], [X(-1.5, z + 0.03), Y(0.28, z + 0.03)], '#9ff5e6'); }
+    if (m.type === 'duck') { g.fillStyle = c; g.fillRect(X(-1.7, z), Y(2.1, z), 3.4 * lane * p, 0.85 * lane * p); }
+    if (m.type === 'hit' || m.type === 'grab') { const x = X((m.keep && m.t <= t ? here : standing[i]) + m.lane * 0.62, z), y = Y(HIGH(m), z), r = 0.2 * lane * p; if (m.swing) { const o = L.moves.slice(i + 1, i + 8).find(o => o.swing && o.hand === m.hand), z2 = o && (o.t - t) / AHEAD; if (o && z2 < 1 && ACROSS(o) !== ACROSS(m) && o.t - m.t < 1.6) { g.strokeStyle = c; g.lineWidth = r * 0.3; g.setLineDash([r * 0.6, r * 0.6]); g.beginPath(); g.moveTo(x, y); g.lineTo(X(standing[L.moves.indexOf(o)] + o.lane * 0.62, z2), Y(HIGH(o), z2)); g.stroke(); g.setLineDash([]); } } g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); if (m.type === 'grab') { g.strokeStyle = '#fff'; g.lineWidth = r * 0.25; g.beginPath(); g.arc(x, y, r * 1.25, 0, 7); g.stroke(); } g.fillStyle = '#14184a'; if (r > 9) { g.font = '600 ' + r + 'px Fredoka,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(m.hand, x, y); } }
+    if (m.type === 'twist') { const k = m.dir === 'L' ? -1 : 1, x = cx, y = Y(1.05, z), r = 0.6 * lane * p; g.strokeStyle = c; g.lineWidth = r * 0.16; g.beginPath(); g.ellipse(x, y, r, r * 0.45, 0, k > 0 ? Math.PI : 0, k > 0 ? Math.PI * 2 : Math.PI, k < 0 ? true : false); g.stroke(); g.fillStyle = c; g.beginPath(); g.moveTo(x + k * r * 1.3, y); g.lineTo(x + k * r * 0.7, y); g.lineTo(x + k * r, y + r * 0.4); g.fill(); }
+    g.globalAlpha = 1;
+  }
+  figure(g, z => X(z, 0), ground, lane, t, L);
+  const next = L.moves.find(m => m.t > t - 0.1), group = next && L.moves.filter(m => m.t === next.t);
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.font = '600 ' + Math.min(w * 0.055, h * 0.09) + 'px Fredoka,sans-serif'; g.fillStyle = next ? COL[kind(next)] : '#fff';
+  const words = next ? (next.t - t > 2.5 ? 'Rest' : LABEL(group)) : 'Finished', lx = Math.max(16, w * 0.04); g.strokeStyle = '#1a29a8'; g.lineWidth = 8; g.strokeText(words, lx, h * 0.11);
+  g.fillText(words, lx, h * 0.11);
+  const gx = t / S.buf.duration * w; g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(0, h - 5, w, 5); g.fillStyle = '#ffd23f'; g.fillRect(0, h - 5, gx, 5);
+  if (S.node && $('click').checked) for (const b of L.beats) { const heard = S.pos + ctx.currentTime - S.t0; if (b > clicked && b >= heard - 0.02 && b < heard + 0.12) { clicked = b; const o = ctx.createOscillator(), v = ctx.createGain(), at2 = Math.max(ctx.currentTime, S.t0 + b - S.pos); o.frequency.value = 1500; v.gain.setValueAtTime(0.35, at2); v.gain.exponentialRampToValueAtTime(0.001, at2 + 0.05); o.connect(v).connect(ctx.destination); o.start(at2); o.stop(at2 + 0.06); } }
+}
+// A round button with the foot's letter: flat on the floor for a foot step, upright at knee height for a lift.
+function footMark(g, x, y, u, m, c) {
+  const up = m.type === 'lift', r = 0.2 * u;
+  g.fillStyle = c; g.beginPath(); g.ellipse(x, y, r * (up ? 0.75 : 1.2), r * (up ? 0.75 : 0.5), 0, 0, 7); g.fill();
+  if (up) { g.beginPath(); g.moveTo(x - r * 0.6, y - r * 0.9); g.lineTo(x + r * 0.6, y - r * 0.9); g.lineTo(x, y - r * 1.6); g.fill(); }
+  if (r > 8) { g.fillStyle = '#14184a'; g.font = '600 ' + r * 0.85 + 'px Fredoka,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(m.foot, x, y); }
+}
+function figure(g, at, ground, u, t, L) {
+  // Each foot slides from its last column to its next one just before the beat. face goes from 1 to -1 as the figure turns its back.
+  const foot = {}; let face = 1;
+  for (const f of ['L', 'R']) {
+    const steps = L.moves.filter(m => m.type === 'step' && m.foot === f), i = steps.findLastIndex(m => m.t <= t), last = steps[i], next = steps[i + 1];
+    const put = (m, side) => m ? m.lane + (f === 'L' ? -0.2 : 0.2) * side(m) : (f === 'L' ? -0.2 : 0.2), side = m => m.facing === 'back' ? -1 : 1;
+    const span = next ? Math.min(0.28, next.t - (last ? last.t : 0)) : 1, go = next ? Math.max(0, 1 - (next.t - t) / span) : 0;
+    foot[f] = { x: at(put(last, side) + (next ? (put(next, side) - put(last, side)) * go : 0)), up: Math.sin(Math.PI * go) * 0.14 + (last ? DEEP(last) : 0) * (1 - go) + (next ? DEEP(next) : 0) * go };
+    const was = last ? side(last) : 1, will = next ? side(next) : was; if (f === 'L') face = was + (will - was) * go;
+  }
+  const x = (foot.L.x + foot.R.x) / 2;
+  // How far into each kind of move the player is, from 0 to 1.
+  const k = (f, a, b) => { let v = 0; for (const m of L.moves) if (f(m)) { const d = t - m.t, z = b + (m.hold || 0); if (d > -a && d < z) v = Math.max(v, d < 0 ? 1 + d / a : d < (m.hold || 0) ? 1 : 1 - (d - (m.hold || 0)) / b); } return v; };
+  const j = k(m => m.type === 'jump', 0.28, 0.28), d = k(m => m.type === 'duck', 0.3, 0.3), tw = k(m => m.type === 'twist' && m.dir === 'R', 0.3, 0.3) - k(m => m.type === 'twist' && m.dir === 'L', 0.3, 0.3);
+  const lift = j * 0.45 * u, hip = ground - lift - (0.62 - 0.3 * d) * u, sh = hip - (0.5 - 0.12 * d) * u;
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(x, ground + 4, 0.34 * u * (1 - j * 0.4), 0.07 * u, 0, 0, 7); g.fill();
+  const line = (pts, c, w) => { g.strokeStyle = c; g.lineWidth = w * u; g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.stroke(); };
+  for (const f of ['L', 'R']) {
+    const s = (f === 'L' ? -1 : 1), up = k(m => m.foot === f && m.type === 'lift', 0.18, 0.2), fx = foot[f].x, fy = ground - lift - (0.42 * up + foot[f].up) * u;
+    line([[x + s * 0.08 * u * face, hip], [(x + fx) / 2 + s * (0.06 + 0.16 * d) * u * face, (hip + ground - lift) / 2 - 0.22 * up * u], [fx, fy]], '#14184a', 0.13);
+    line([[fx, fy], [fx + s * 0.07 * u * face, fy]], FOOT[f], 0.11);
+  }
+  line([[x, hip], [x + tw * 0.08 * u, sh + 0.05 * u]], '#ff7a45', 0.3);
+  for (const s of [-1, 1]) {
+    const hand = s < 0 ? 'L' : 'R', sx = x + s * face * 0.17 * u * (1 - Math.abs(tw) * 0.6), rest = [x + s * face * 0.3 * u + tw * 0.4 * u, hip + 0.02 * u];
+    let best = 0, to = rest;
+    for (const m of L.moves) if (m.hand === hand) { const e = t - m.t, v = 1 - Math.abs(e > 0 ? Math.max(0, e - (m.keep || 0)) : e) / 0.18; if (v > best) { best = v; to = [x + m.lane * 0.62 * u, ground - lift - HIGH(m) * u]; } }
+    const hx = rest[0] + (to[0] - rest[0]) * best, hy = rest[1] + (to[1] - rest[1]) * best;
+    line([[sx, sh + 0.05 * u], [hx, hy]], '#ffc49b', 0.1);
+  }
+  g.fillStyle = '#ffc49b'; g.beginPath(); g.arc(x + tw * 0.05 * u, sh - 0.27 * u, 0.19 * u, 0, 7); g.fill();
+  g.fillStyle = '#5a2b17'; g.beginPath(); g.arc(x + tw * 0.05 * u, sh - 0.31 * u, 0.2 * u, face < 0 ? 0 : Math.PI * 0.95, face < 0 ? 7 : Math.PI * 2.05); g.fill();
+}
+$('play').onclick = () => S.node ? halt() : start();
+$('file').onchange = async e => { const f = e.target.files[0]; if (f) load(await f.arrayBuffer(), f.name.replace(/\.[^.]+$/, '')); e.target.value = ''; };
+$('remix').onclick = () => { S.seed++; make(); say('New moves made, with the same limits.'); };
+$('slow').onclick = () => redo(0.5); $('fast').onclick = () => redo(2);
+$('levels').onclick = e => { const l = +e.target.dataset.l; if (!l) return; S.level = l; rows(); if (e.target.tagName === 'CANVAS' && S.buf) { const r = e.target.getBoundingClientRect(); seek((e.clientX - r.left) / r.width * S.buf.duration); } };
+for (const k of ['use', 'nojump', 'noduck', 'noturn', 'nolift', 'notwist', 'nocombo', 'hold', 'footwork']) $(k).onchange = () => { if (S.song) make(); };
+$('parts').onclick = e => { if (S.buf) { const r = e.target.getBoundingClientRect(); seek((e.clientX - r.left) / r.width * S.buf.duration); } };
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText(JSON.stringify(list(), null, 1)); say('Copied the ' + list().levelName + ' move list.'); } catch (e) { say('This browser did not allow copying.'); } };
+window.stepsTest = { S, now, seek };
+rows(); draw();
+fetch('demo-song.mp3').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => load(b, 'Bumbumbum')).catch(() => say('Choose a song to begin.'));
+}</script></body></html>

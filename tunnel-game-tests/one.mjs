@@ -1,0 +1,1 @@
+import fs from 'fs';import {autopilot} from '../game/js/auto.js';import {Judge} from '../game/js/judge.js';const c=JSON.parse(fs.readFileSync(process.argv[2]));const j=new Judge(c);for(let t=-1;t<c.durationSec+1;t+=1/25){j.push(t,autopilot(c,t));j.expire(t,0)}console.log(j.summary())

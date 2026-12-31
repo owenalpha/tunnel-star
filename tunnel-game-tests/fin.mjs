@@ -1,0 +1,8 @@
+// The results come right after the last move, with the music faded out, and no move lands in silence.
+import {open,s} from './lib.mjs';import {execSync} from 'child_process';const [b,g]=await open({});const W=t=>new Promise(r=>setTimeout(r,t));let e=0;g.on('pageerror',()=>{if(++e>3)process.exit(1)});
+const f=process.argv[2],pl=process.argv[3]||'#pOne',pr=process.argv[4]==='practice',lv=process.argv[5]||'2';
+if(f.includes('+')){const n=f.replace('+','');execSync(`ffmpeg -loglevel error -y -i /home/user/game/songs/${n}.mp3 -af "atrim=0:30,apad=pad_dur=10" /tmp/pad-${n}.mp3`);await(await g.$('#file')).uploadFile(`/tmp/pad-${n}.mp3`)}else await g.evaluate(r=>{document.querySelector('#songOpen').click();[...document.querySelectorAll('#songList [role=option]')].find(o=>new RegExp(r).test(o.textContent)).click()},f);await W(300);
+await g.evaluate((p,q,l)=>{document.querySelector(p).click();const c=document.querySelector('#practice');if(!c.closest('label').hidden&&c.checked!==q)c.click();for(const n of ['level0','level1'])document.querySelector(`[name=${n}][value="${l}"]`)?.click();document.querySelector('#demo').click()},pl,pr,lv);
+await g.waitForFunction(()=>tunnelGame.state().mode==='play',{timeout:60000});
+const r=await g.evaluate(()=>new Promise(ok=>{let t=0;const k=()=>{const q=tunnelGame.state();if(q.mode==='play'){t=q.t;requestAnimationFrame(k)}else{const P=tunnelGame.all.filter(p=>p.judge&&p.chart.moves.length);ok({mode:q.mode,ended:+t.toFixed(2),last:P.map(p=>+Math.max(...p.chart.moves.map(m=>m.t+(m.keep||m.hold||0))).toFixed(2)),dur:+P[0].chart.durationSec.toFixed(1),missed:P.map(p=>p.judge.summary().miss)})}};k()}));
+console.log(process.argv.slice(2).join(' '),JSON.stringify(r));await b.close();s.kill();process.exit()

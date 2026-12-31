@@ -1,0 +1,8 @@
+// holds: demo, noise, letting go early, slips, other limb moving meanwhile
+import {autopilot} from '../game/js/auto.js';import {Judge,plan} from '../game/js/judge.js';import {puppet} from '../game/js/body.js';import {practice} from '../game/js/options.js';import {Waiter} from '../game/js/waiter.js';
+const S=(t,foot,lane,keep)=>({t,type:'step',foot,lane,...(keep&&{keep})}),H=(t,hand,lane,height,keep)=>({t,type:'hit',hand,lane,height,...(keep&&{keep})});
+const moves=[S(3,'L',-1,2),S(3.5,'R',1),S(4,'R',0),S(4.5,'R',1),H(4.5,'L',-1,'mid'),S(6,'L',0),H(7,'R',1,'high',2),H(7.5,'L',-1,'mid'),S(8,'R',1),H(8.5,'L',-1,'high'),H(10,'L',1,'mid',.8),S(12,'L',-1,1.5),S(12,'R',1,1.5),H(12.5,'R',1,'mid'),H(14,'R',-1,'high',2)];
+const c={version:2,level:4,bpm:120,durationSec:18,beats:[],sections:[{start:0,end:18,energy:'low'}],moves};
+const run=(f,no=0,fps=25)=>{const x={};const j=new Judge(c,(m,g)=>{const k=(m.type==='keep'?'hold ':'move ')+g;x[k]=(x[k]||0)+1});for(let t=-1;t<19;t+=1/fps){const q=f(t);if(!q)continue;if(no)for(const k in q)if(Array.isArray(q[k]))q[k]=q[k].map((v,i)=>i<2?v+(Math.random()-.5)*no:v);j.push(t,q);j.expire(t,0)}j.expire(30,0);return j.summary().pct.toFixed(0)+JSON.stringify(x)};
+const nokeep={...c,moves:moves.map(({keep,...m})=>m)},half={...c,moves:moves.map(m=>m.keep?{...m,keep:m.keep*.65}:m)};
+console.log('demo',run(t=>autopilot(c,t)));console.log('noisy',run(t=>autopilot(c,t),.08,18));console.log('let go at once (hands only can)',run(t=>autopilot(nokeep,t)));console.log('65%',run(t=>autopilot(half,t)));console.log('slips of .2 s',run(t=>{const b=autopilot(c,t);if((t%1)<.2){b.lWr=[0,0,1]}return b}));console.log('still',run(()=>puppet()));console.log('gone during holds',run(t=>t>3.6&&t<4.8?null:autopilot(c,t)));

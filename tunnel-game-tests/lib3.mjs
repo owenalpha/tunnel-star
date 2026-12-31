@@ -1,0 +1,7 @@
+// History after playing: a played own song keeps its copy and stays playable after a reload; built-in songs still choose.
+import {open,s} from './lib.mjs';const W=t=>new Promise(r=>setTimeout(r,t));const [b,g]=await open({});await(await g.$('#file')).uploadFile('/home/user/game/songs/snap-happy.mp3');await W(300);
+const run=async()=>{await g.evaluate(()=>document.querySelector('#keys').click());await g.waitForFunction(()=>tunnelGame.state().mode!=='title',{timeout:40000});await W(1500);await g.evaluate(()=>{const q=document.querySelector('#quit');q.click()});await W(500)};
+await run();await g.evaluate(()=>{document.querySelector('#songOpen').click();[...document.querySelectorAll('#songList [role=option]')].find(o=>/Bumbum/.test(o.textContent)).click()});await run();await W(500);await g.reload();await W(700);
+const rows=()=>g.evaluate(()=>[...document.querySelectorAll('#libRows li')].map(l=>l.innerText.replace(/\n/g,' ').slice(0,70)));await g.click('#libOpen');await W(300);console.log(await rows());
+for(const i of [0,1]){await g.evaluate(i=>{if(!document.querySelector('#library').open)document.querySelector('#libOpen').click()});await W(300);await g.evaluate(i=>document.querySelectorAll('#libRows .big')[i].click(),i);await W(400);console.log(await g.$eval('#songNow',e=>e.textContent),await g.evaluate(()=>tunnelGame.state().mode+document.querySelector('#library').open))}
+await b.close();s.kill();process.exit()

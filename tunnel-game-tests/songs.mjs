@@ -1,0 +1,7 @@
+import {open,s} from './lib.mjs';const [b,g]=await open({});await g.evaluate(()=>window.__manual=1);await g.screenshot({path:'t2.jpg',type:'jpeg'});
+const go=async(name,fn)=>{const t=Date.now();await fn();await g.click('#demo');await g.waitForFunction(()=>tunnelGame.state().mode==='play'||(!tunnelGame.start.busy&&tunnelGame.state().note),{timeout:60000});console.log(name,Date.now()-t+'ms',await g.evaluate(()=>{const s=tunnelGame.state();return JSON.stringify([s.mode,s.note,s.song,s.level,s.chart.levelName,s.chart.bpm,s.chart.durationSec,s.chart.moves.length])}));if(await g.evaluate(()=>tunnelGame.state().mode==='play')){await g.evaluate(()=>tunnelGame.frame(performance.now()));await g.keyboard.press('Escape')}};
+await go('bounce',async()=>{});for(const [i,id] of ['ukulele','bumbumbum','snap'].entries())await go(id,async()=>{await g.select('#song',id);await g.click(`#lv${i+3} + span`)});
+await go('full',async()=>{await g.click('#short')});
+await go('own file',async()=>{await(await g.$('#file')).uploadFile('/mnt/project-files/step-generator/demo-song.mp3')});await g.screenshot({path:'t3.jpg',type:'jpeg'});
+await go('bad file',async()=>{await(await g.$('#file')).uploadFile('/home/user/t/logic.mjs')});await g.setViewport({width:400,height:800});await new Promise(r=>setTimeout(r,300));await g.evaluate(()=>tunnelGame.frame(performance.now()));await g.screenshot({path:'t4.jpg',type:'jpeg'});
+await b.close();s.kill();process.exit()

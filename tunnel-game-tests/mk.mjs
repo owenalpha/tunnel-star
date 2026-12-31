@@ -1,0 +1,2 @@
+import {C} from './v2.mjs';import fs from 'fs';const c={...C[3],moves:[]};let o=0;for(const x of [C[0],C[3],C[5],C[2]]){c.moves.push(...x.moves.map(m=>({...m,t:+(m.t+o).toFixed(3)})));o+=x.durationSec-2.5;for(const foot of ['L','R'])c.moves.push({t:+(o+1.4).toFixed(3),type:'step',foot,lane:0,facing:'front'})}
+c.durationSec=o+3;c.sections=[{start:0,end:200,energy:'mid'}];fs.writeFileSync('v2.json',JSON.stringify(c));console.log(c.durationSec,c.moves.length)

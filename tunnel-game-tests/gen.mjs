@@ -1,0 +1,2 @@
+import fs from 'fs';import {autopilot} from '../game/js/auto.js';import {Judge} from '../game/js/judge.js';
+const D='/mnt/project-files/step-generator/examples/';for(const f of fs.readdirSync(D).filter(f=>f.endsWith('.json'))){const c=JSON.parse(fs.readFileSync(D+f));const x={};const j=new Judge(c,(m,g)=>{if(g=='miss')x[m.type]=(x[m.type]||0)+1});for(let t=-1;t<c.durationSec+1;t+=1/28)j.push(t,autopilot(c,t));const s=j.summary();console.log(f,c.moves.length,s.pct.toFixed(0)+'%',JSON.stringify(x))}

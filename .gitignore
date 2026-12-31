@@ -1,0 +1,32 @@
+# Music stays out of the repository. Only the game's own song may be shared as a file.
+*.mp3
+*.wav
+*.m4a
+!/tunnel-game/songs/tunnel-bounce.mp3
+!/tunnel-game/songs/tunnel-bounce-slow.mp3
+!/tunnel-game/songs/previews/tunnel-bounce.mp3
+!/tunnel-game/songs/previews/tunnel-bounce-slow.mp3
+
+# Step files and songs of other games
+*.NOT
+*.not
+*.ssc
+*.sm
+*.STX
+*.stx
+[Ss]tep.zip
+*PumpItUp*/
+*PIU-Simfiles*/
+
+# Working files next to the repository
+/git/
+/share/
+/lyrics/
+/plex/
+/_transfer/
+/tunnel-game-next/
+node_modules/
+*.raw
+.DS_Store
+Thumbs.db
+desktop.ini

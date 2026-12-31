@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Tunnel Star</title>
+<meta name="claude:search" content="A camera dance fitness game for kids and families. The player stands back from the screen and jumps blocks, puts the left and right foot on floor buttons in three columns, slides, turns around, hits balls, ducks and twists as they arrive on the beat down a striped tunnel. Colorful cartoon look with a see-through figure that copies the player and a choice of tunnel colors: teal, pink, blue, yellow, green, white or red, and tunnel shapes: round, square, hexagon, triangle, star or heart, which can be saved with an avatar as favorite tunnels. Playing earns points that unlock more avatars, colors and shapes. Similar to rhythm games such as dance mat games. The player picks a song or opens their own music file, and chooses one of five levels. Each player can choose feet only, arms only (which can be played sitting down), no jumps, no ducks, no twists, no turns or no leg lifts. Players can change their avatar and its color. The menus can be used with a raised hand in front of the camera. A move guide, a slow practice song and a practice that waits for each move teach the symbols. One player, or two side by side as a team or against each other. A camera test shows the creature copying the player and lights up each move it recognises. Also has keyboard play and a demo.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="library.css">
+<link rel="stylesheet" href="plex.css">
+</head><body data-mode="title">
+<canvas id="stage" aria-label="Game view"></canvas>
+<video id="cam" muted playsinline></video>
+<button id="quit" hidden>Quit</button>
+<button id="skip" hidden>Skip this move</button>
+<p id="points" class="points"></p>
+<button id="moveOpen">Move progress</button>
+<main id="title">
+  <h1>Tunnel Star</h1>
+    <div class="field"><label id="songLabel" for="songOpen">Song</label><div class="songs"><button type="button" id="songOpen" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="songLabel songNow"><span id="songNow"></span></button><div id="songList" role="listbox" aria-labelledby="songLabel" hidden></div><select id="song" hidden></select></div>
+    <p class="small" id="songBy"></p>
+    <div class="row cuts"><label class="pick"><input type="file" id="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac"><span>Use my own song</span></label>
+    <label class="check"><input type="checkbox" id="short"> 90 seconds</label><label class="check"><input type="checkbox" id="practice"> Practice</label></div></div>
+  <div class="row mine"><div id="libraryTitle"></div><button type="button" id="wOpen" hidden>Add words</button></div>
+  <div class="looks"><button id="tunnelOpen">Tunnel color</button><button id="shapeOpen">Tunnel shape</button><button id="avatarOpen">Avatar</button><button id="favOpen">Favorite tunnels</button></div>
+  <fieldset id="players"><legend>Players</legend><div><label><input type="radio" name="players" id="pOne" value="one"><span>One</span></label><label><input type="radio" name="players" id="pTeam" value="team"><span>Team up</span></label><label><input type="radio" name="players" id="pVersus" value="versus"><span>Face off</span></label></div><p class="small" id="playersNote"></p></fieldset>
+  <fieldset id="levels0" class="levels"><legend>Level</legend><div></div><p class="small" id="levelName0"></p></fieldset>
+  <div id="moves0"></div>
+  <fieldset id="levels1" class="levels" hidden><legend>Player 2 level (right)</legend><div></div><p class="small" id="levelName1"></p></fieldset>
+  <div id="moves1" hidden></div>
+  <div class="row ways"><button id="handOn">Use my hand</button><button id="keys" data-mouse>Keyboard</button><button id="full" data-mouse>Full screen</button><button id="reset">RESET</button></div>
+  <div class="go"><button id="play" class="big">Play with camera</button>
+  <div class="row"><button id="guideOpen">Move guide</button><button id="camtest">Test my camera</button><button id="demo">Watch demo</button></div>
+  <p id="note" role="status" hidden></p></div>
+  <p class="small">Camera video is processed on this device. It is not recorded or sent anywhere.</p>
+  <details><summary>Keys and timing</summary>
+    <p>Keys 1, 2 and 3 put the left foot in the left, middle or right column, and 8, 9 and 0 do the same for the right foot. Left and right arrows slide both feet. Up jumps and down ducks. A and D hit with the left and right hand, Q and E reach up, Z and C twist, R and U lift a knee, P pauses, S skips a move in the practice that waits, Esc quits. With two players, the computer plays the other side.</p>
+    <label for="delay">Movement delay <output id="delayOut"></output></label><input type="range" id="delay" min="0" max="600" step="10">
+    <label for="picture">Draw the picture earlier <output id="pictureOut"></output></label><input type="range" id="picture" min="-300" max="300" step="10">
+    <label class="check"><input type="checkbox" id="sfx" checked> Sound when you score</label>
+    <button id="redo">Redo the clap test</button>
+    <p class="small" id="extraCredit">Happy Clappy Ukulele, Bumbumbum and Snap Happy by Shane Ivers, <a href="https://www.silvermansound.com">silvermansound.com</a>, under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Shortened when the 90 second option is on.</p>
+  </details>
+</main>
+<dialog id="tunnels" aria-labelledby="tTitle"><header><h2 id="tTitle">Pick your tunnel color</h2><span class="points"></span><button id="tClose" class="big">Done</button></header><div id="tList" class="figures" role="radiogroup" aria-labelledby="tTitle"></div></dialog>
+<dialog id="favs" aria-labelledby="fTitle"><header><h2 id="fTitle">Favorite tunnels</h2><button id="fClose" class="big">Done</button></header><p id="fNone">Save the tunnel and avatar you have now, and they will show up here. You can give each one a name.</p><ul id="fList"></ul></dialog>
+<dialog id="avatars" aria-labelledby="aTitle"><header><h2 id="aTitle">Pick your avatar</h2><span class="points"></span><button id="aClose" class="big">Done</button></header><div id="aList"></div></dialog>
+<dialog id="guide" aria-labelledby="gTitle"><header><h2 id="gTitle">Move guide</h2><button id="gPractice" class="big">Practice now</button><button id="gClose">Back</button></header>
+  <p><b class="left">Blue is your left.</b> <b class="right">Pink is your right.</b> Each move comes toward you. Do it as it reaches the figure.</p><ul id="gList"></ul></dialog>
+<dialog id="words" aria-labelledby="wTitle"><header><h2 id="wTitle">Words</h2><button id="wClose" class="big">Done</button></header>
+  <div id="wEdit"><p>Type or paste the words, one line at a time. Then press Time the words and tap at the start of each line while the song plays.</p>
+    <textarea id="wText" rows="10" aria-label="Words of the song" spellcheck="false"></textarea>
+    <div class="row"><button id="wStart" class="big">Time the words</button><label class="pick"><input type="file" id="wFile" accept=".lrc,.txt,text/plain"><span>Open a lyrics file</span></label></div></div>
+  <div id="wTap" hidden><p id="wCount"></p><p id="wNow"></p><button id="wHit" class="big"><small>Tap or press space when this line starts</small><span id="wNext"></span></button><div class="row"><button id="wBack">Back one line</button><button id="wStop">Stop here</button></div></div>
+  <p id="wSay" role="status"></p></dialog>
+<dialog id="move" aria-labelledby="mTitle"><header><h2 id="mTitle">Move your progress</h2><button id="mClose" class="big">Done</button></header>
+  <p>Take your points, unlocks, favorites, song history and choices to another copy of the game. Nothing is removed here.</p>
+  <div><section><h3>1. In the copy that has your progress</h3><textarea id="mCode" rows="4" readonly aria-label="Your progress code" spellcheck="false"></textarea><button id="mCopy" class="big">Copy</button></section>
+  <section><h3>2. In the other copy</h3><textarea id="mPaste" rows="4" aria-label="Paste the code here" placeholder="Paste the code here" spellcheck="false"></textarea><button id="mLoad" class="big">Load</button></section></div>
+  <p id="mSay" role="status"></p><p class="small">Your own music files do not move with the code. In the other copy, open Your songs and press Find file.</p></dialog>
+<dialog id="unlock" aria-labelledby="uTitle"><div class="card"><canvas id="uPic"></canvas><h2 id="uTitle"></h2><p id="uText"></p><div class="row"><button id="uYes" class="big">Unlock</button><button id="uNo">Not now</button></div></div></dialog>
+<section id="test" hidden>
+  <label for="size">Jump, duck, twist and knee size needed <output id="sizeOut"></output></label><input type="range" id="size" min="50" max="150" step="10">
+  <div class="row"><button id="tPlay" class="big">Play</button><button id="tCentre">Set my spot again</button></div>
+  <p id="testNote" role="status" hidden></p>
+</section>
+<section id="results" hidden>
+  <div class="card"><h2 id="rTitle"></h2><div id="rStars" role="img"></div><div id="rScore"></div>
+    <div id="rTwo" hidden></div>
+    <dl id="rOne"><div><dt>Perfect</dt><dd id="rPerfect"></dd></div><div><dt>Good</dt><dd id="rGood"></dd></div><div><dt>Missed</dt><dd id="rMiss"></dd></div><div><dt>Best run</dt><dd id="rCombo"></dd></div></dl>
+    <p id="rTiming" hidden><span id="rBias"></span> <button id="rFix">Correct for that</button></p>
+    <p id="rPoints" hidden><b id="rEarned"></b> <span id="rHave"></span></p>
+    <p id="rHands">Hold both hands up to play again.</p>
+    <div id="libraryResults"></div>
+    <div class="row"><button id="again" class="big">Play again</button><button id="menu">Menu</button></div></div>
+</section>
+<section id="paused" hidden><div class="card"><h2 id="pTitle"></h2><p id="pText"></p><div class="row"><button id="resume" class="big">Resume</button><button id="pMenu">Menu</button></div></div></section>
+<script src="step/levels.js"></script>
+<script src="step/generate.js"></script>
+<script type="module" src="js/main.js"></script>
+</body></html>
