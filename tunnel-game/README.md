@@ -21,7 +21,7 @@ Plain ES modules and canvas 2D, no build step. Serve the folder over http and op
 - `js/library.js`, `library.css` previous songs and favorites (from ../song-library).
 - Moves: `step` may have `foot` (one foot, body stays), `lift` has `foot`, and moves with the same `t` belong together.
 
-Timing: `delay` is how late the player's movement reaches the scoring, measured by the clap test.
+Timing: `delay` is how late the player's movement reaches the scoring, measured by the clap test before the first dance, or by "Test my timing" (js/timing.js): a ding every 0.75 s until the player stops, with claps or landings measured against it. The middle value of the last 16 hits is saved once 8 or more agree. Test: `node timing.mjs clap|jump|mess <seconds late>`.
 "Draw the picture earlier" corrects a TV whose picture lags its sound.
 
 ## Move options, guide and practice

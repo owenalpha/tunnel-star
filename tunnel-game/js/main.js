@@ -1,5 +1,6 @@
 import { placeholderChart } from './chart.js';
 import { blip } from './music.js';
+import { Timing, Claps, NEED, BEAT } from './timing.js';
 import { Dinger, ON_TIME } from './ding.js';
 import { SONGS, LEVELS, fileSong, prepare } from './songs.js';
 import { framing, Calibration, COLUMN, COLUMN_TWO, normalise, puppet, points, JOINTS } from './body.js';
@@ -66,7 +67,7 @@ function stopSound() { try { src?.stop(); } catch { } src = null; dinger?.stop()
 function show(m) {
   stopPreview(); 
   mode = m; document.body.dataset.mode = m; document.body.dataset.two = inPlay.length > 1;
-  for (const s of ['title', 'results', 'paused', 'test']) $(s).hidden = s !== m;
+  for (const s of ['title', 'results', 'paused', 'test', 'timing']) $(s).hidden = s !== m;
   $('quit').hidden = m === 'title' || m === 'results'; if (m !== 'play') $('skip').hidden = true;
 }
 function say(s) { for (const id of ['note', 'testNote']) { $(id).textContent = s; $(id).hidden = !s; } }
@@ -106,8 +107,8 @@ const cameraTrouble = e => e.name === 'NotAllowedError' ? 'The camera is blocked
   : e.name === 'NotReadableError' ? 'Another app is using the camera. Close it, then press the button again.' : e.message;
 async function start(kind) {
   if (start.busy) return; start.busy = true; say('');
-  const test = kind === 'test', keep = mode === 'test' && kind === 'camera' && inPlay.length === active().length && inPlay.every(p => p.cal && !!p.cal.seated === seated(p.opts));
-  source = test ? 'camera' : kind; const two = isTwo();
+  const test = kind === 'test' || kind === 'timing', keep = mode === 'test' && kind === 'camera' && inPlay.length === active().length && inPlay.every(p => p.cal && !!p.cal.seated === seated(p.opts));
+  source = test ? 'camera' : kind; const two = isTwo() && kind !== 'timing';
   try {
     await audio(); awake();
     const getSong = async quiet => {
@@ -121,7 +122,7 @@ async function start(kind) {
       const songJob = test ? Promise.resolve() : getSong(true); songJob.catch(() => { });
       await tracker.load(p => say(`Loading body tracking: ${Math.round(p * 100)}%`), two ? 2 : 1);
       if (!test) say('Finding the beat in your song'); await songJob; say('');
-      inPlay = active(); if (keep) framed(); else beginSetup(test);
+      inPlay = kind === 'timing' ? [one] : active(); if (keep) framed(); else beginSetup(test && kind);
     } else { await getSong(); say(''); inPlay = active(); beginLevel(); }
   } catch (e) {
     console.warn(e); tracker.stop(); inPlay = [one]; showTitle();
@@ -168,14 +169,13 @@ function setupPose(p, now) {
   if (now - setup.okSince > 2000 && one.try.s.length >= 10) {
     for (const q of inPlay) { q.cal = q.try.finish(seated(q.opts), two ? COLUMN_TWO : COLUMN); q.seen = now; }
     if (two) { pair.slots.forEach((s, i) => pair.enroll(i, { homeX: s.c.x, torso: s.torso, app: s.f?.app })); setup.alike = pair.lookalikes(); }
-    setup.test ? beginTest() : framed();
+    setup.test === 'timing' ? beginTiming() : setup.test ? beginTest() : framed();
   }
 }
-function framed() { redoClap || (delay === null && !ready?.wait) ? beginClap() : beginLevel(setup?.alike ? 'You are dressed alike, so try not to swap places' : ''); }
-let redoClap = false;
+function framed() { delay === null && !ready?.wait ? beginClap() : beginLevel(setup?.alike ? 'You are dressed alike, so try not to swap places' : ''); }
 const CLAP_BEAT = 0.75, LISTEN = 4, CLAPS = 10;
 function beginClap(again = 0) {
-  redoClap = false; clap = { hits: [], again, count: 0, nodes: [] }; inPlay.forEach(p => p.clap = { prev: [], armed: true }); show('clap');
+  clap = { hits: [], again, count: 0, nodes: [] }; inPlay.forEach(p => p.clap = new Claps()); show('clap');
   stopSound(); lag = ctx.outputLatency || ctx.baseLatency || 0; startAt = ctx.currentTime + 1;
   for (let i = 0; i < LISTEN + CLAPS; i++) {
     const o = ctx.createOscillator(), v = ctx.createGain(), t = startAt + i * CLAP_BEAT; o.type = 'triangle'; o.frequency.value = i < LISTEN ? 440 : 880;
@@ -183,13 +183,8 @@ function beginClap(again = 0) {
   }
 }
 function clapPose(p, s) {
-  const b = p.body, k = p.clap, d = Math.hypot(b.lWr[0] - b.rWr[0], b.lWr[1] - b.rWr[1]); k.prev.push({ d, s }); if (k.prev.length > 3) k.prev.shift();
-  if (d > 0.75) k.armed = true;
-  const [a, m, c] = k.prev;
-  if (c && k.armed && m.d < 0.6 && m.d <= a.d && m.d <= c.d) {
-    k.armed = false; clap.count++;
-    if (m.s > (LISTEN - 0.4) * CLAP_BEAT) clap.hits.push(((m.s + 0.12) % CLAP_BEAT) - 0.12); // accepts 120 ms early to 630 ms late
-  }
+  const at = p.clap.push(s, p.body); if (at === null) return; clap.count++;
+  if (at > (LISTEN - 0.4) * CLAP_BEAT) clap.hits.push(((at + 0.12) % CLAP_BEAT) - 0.12); // accepts 120 ms early to 630 ms late
 }
 export function clapResult(hits) { // the typical offset, or null when the claps disagree
   if (hits.length < 5) return null;
@@ -202,6 +197,40 @@ function endClap() {
   if (r !== null) { setDelay(r); beginLevel(); } else if (clap.again < 1) beginClap(1); else { if (delay === null) setDelay(0.18, false); beginLevel('Timing test unclear, so using a typical delay'); }
 }
 function setDelay(d, save = true) { delay = Math.round(d * 1000) / 1000; if (save) store.set('delay', delay); $('delay').value = Math.round(delay * 1000); $('delayOut').textContent = Math.round(delay * 1000) + ' ms'; }
+
+/* ---------- timing test: clap or jump to a steady ding for as long as you like ---------- */
+let timing = null, handsUp = 0;
+function beginTiming() {
+  stopSound(); hush(); timing?.stop(); lag = ctx.outputLatency || ctx.baseLatency || 0; startAt = ctx.currentTime + 1; handsUp = 0;
+  timing = new Timing(ctx, startAt, seated(one.opts)); show('timing');
+}
+function endTiming() { timing?.stop(); timing = null; }
+function saveTiming() {
+  const r = timing?.result; if (!r?.ok) return; const ms = Math.round(r.off * 1000); setDelay(r.off); home(); say(`Timing saved: ${ms} ms. The game now takes that off when it scores your moves.`);
+}
+function timingPose(p, s, now) {
+  timing.push(s, p.body); const b = p.body, up = timing.result?.ok && b.lWr[1] > b.nose[1] + 0.2 && b.rWr[1] > b.nose[1] + 0.2;
+  handsUp = up ? handsUp || now : 0; if (handsUp && now - handsUp > 1500) saveTiming();
+}
+function drawTiming(now) {
+  timing.tick(); const s = musicNow(), k = ((s / BEAT) % 1 + 1) % 1, r = timing.result, hits = timing.recent, u = Math.min(W, H), cx = W / 2, R = one.R, ms = x => Math.round(x * 1000), sit = timing.seated, jump = timing.kind === 'jump';
+  g.fillStyle = '#0a5563'; g.fillRect(0, 0, W, H); const line = (t, y, z, c = '#fff') => R.text(t, cx, y, Math.min(z, W / t.length * 1.75), c);
+  const lost = now - one.seen > 1500; line(lost ? 'Step into view' : sit ? 'Clap on every ding' : 'Clap on every ding, or jump and land on it', H * 0.1, u * 0.075);
+  // The answer in the middle of a circle that beats with the ding.
+  const cy = H * 0.37, q = u * 0.17 * (1 + 0.16 * (s < 0 ? 0 : Math.max(0, 1 - k * 3))); g.fillStyle = r?.ok ? '#0e8f8a' : '#12444f'; g.beginPath(); g.arc(cx, cy, q, 0, 7); g.fill(); g.lineWidth = u * 0.012; g.strokeStyle = COL.step; g.stroke();
+  R.text(r ? String(ms(r.off)) : '?', cx, cy - u * 0.015, u * 0.13, r?.ok ? COL.step : '#fff'); R.text('ms late', cx, cy + u * 0.075, u * 0.036, '#fff');
+  if (handsUp) { g.strokeStyle = '#fff'; g.lineWidth = u * 0.02; g.beginPath(); g.arc(cx, cy, u * 0.215, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, (now - handsUp) / 1500)); g.stroke(); }
+  // Every hit on a line that starts at the ding, the newest one biggest.
+  const x0 = W * 0.12, x1 = W * 0.88, y = H * 0.69, at = v => x0 + (x1 - x0) * (v + 0.1) / 0.7, z = u * 0.03;
+  g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x0, y - 1.5, x1 - x0, 3); g.fillStyle = COL.step; g.fillRect(at(0) - 2.5, y - z * 1.6, 5, z * 3.2); R.text('Ding', at(0), y + z * 2.9, z, COL.step);
+  for (const t of [0.2, 0.4, 0.6]) { g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(at(t) - 1, y - z * 0.6, 2, z * 1.2); R.text(ms(t) + ' ms', at(t), y + z * 2.9, z, '#fff'); }
+  hits.forEach((h, i) => { const newest = i === hits.length - 1; g.globalAlpha = newest ? 1 : 0.55; g.fillStyle = newest ? '#fff' : COL.L; g.beginPath(); g.arc(Math.max(x0, Math.min(x1, at(h.off))), y, z * (newest ? 0.7 : 0.5), 0, 7); g.fill(); g.globalAlpha = 1; });
+  if (r) { g.fillStyle = r.ok ? COL.step : '#fff'; const x = at(r.off); g.beginPath(); g.moveTo(x, y - z * 0.9); g.lineTo(x - z * 0.7, y - z * 2.1); g.lineTo(x + z * 0.7, y - z * 2.1); g.closePath(); g.fill(); }
+  const name = jump ? 'landings' : 'claps';
+  line(r?.ok ? `Steady ${name}, give or take ${ms(r.spread)} ms. Hold both hands up to save.` : hits.length < NEED ? `${jump ? 'Landings' : 'Claps'} seen: ${hits.length} of ${NEED}` : `Your ${name} vary a lot. Keep going until they settle.`, H * 0.585, u * 0.042, r?.ok ? COL.step : '#fff');
+  const b = $('tmUse'), t = r?.ok ? `Use ${ms(r.off)} ms` : 'Use this delay'; if (b.textContent !== t) b.textContent = t; if (b.disabled !== !r?.ok) b.disabled = !r?.ok;
+  const n = `In use now: ${delay === null ? '180 ms, a typical delay' : ms(delay) + ' ms'}. Body tracking runs ${Math.round(tracker.fps)} times a second.`; if ($('tmNow').textContent !== n) $('tmNow').textContent = n;
+}
 
 /* ---------- camera test: the avatar copies you, and moves light up ---------- */
 const still = { bpm: 60, durationSec: 1, level: 2, beats: [], moves: [], sections: [{ start: 0, end: 1, energy: 'low' }] };
@@ -307,7 +336,7 @@ async function pause(by) {
   $('pText').textContent = by === 'lost' ? 'Step back into view and the song carries on.' : 'Press P or Resume to carry on.'; show('paused');
 }
 async function resume() { if (mode !== 'paused') return; pausedBy = null; inPlay.forEach(p => { p.seen = performance.now(); p.judge?.pause?.(); }); await ctx.resume(); show('play'); }
-function home() { stopSound(); hush(); ctx?.resume(); if (!pointer.on) tracker.stop(); pose = null; all.forEach(p => p.body = p.cal = p.lm = null); custom = null; inPlay = [one]; showTitle(); show('title'); }
+function home() { stopSound(); hush(); endTiming(); ctx?.resume(); if (!pointer.on) tracker.stop(); pose = null; all.forEach(p => p.body = p.cal = p.lm = null); custom = null; inPlay = [one]; showTitle(); show('title'); }
 
 /* ---------- body input ---------- */
 tracker.onpose = p => {
@@ -331,6 +360,7 @@ tracker.onpose = p => {
     q.seen = now; q.body = normalise(q.lm, q.world, p.aspect, q.cal);
     if (mode === 'test') { const f = framing(q.lm, p.aspect, two, q.cal.seated); q.hint = !q.cal.seated && /feet|Tilt|jumping room/.test(f || '') && Math.min(q.body.lAn[1], q.body.rAn[1]) < 0.1 ? f : null; testPose(q, now); }
     else if (mode === 'clap') clapPose(q, s);
+    else if (mode === 'timing') { timingPose(q, s, now); if (mode !== 'timing') return; }
     else if (mode === 'play' && !(two && pair.overlap)) q.judge.push(s - delay, q.body);
   }
   const here = inPlay.every(q => now - q.seen < 300);
@@ -398,6 +428,7 @@ export function frame(now) {
     return;
   }
   if (mode === 'test') return drawTest(now);
+  if (mode === 'timing') return drawTiming(now);
   if (mode === 'clap') {
     const s = songNow() + picture, i = Math.floor(s / CLAP_BEAT), k = s / CLAP_BEAT - i;
     if (s > (LISTEN + CLAPS) * CLAP_BEAT + 0.5) return endClap();
@@ -623,7 +654,7 @@ $('size').oninput = e => moveSize(+e.target.value); moveSize(store.get('size', 1
 $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => say('Full screen is not available here. Try F11.'));
 $('delay').oninput = e => setDelay(e.target.value / 1000);
 $('picture').oninput = e => { picture = e.target.value / 1000; store.set('picture', picture); $('pictureOut').textContent = Math.round(picture * 1000) + ' ms'; };
-$('redo').onclick = () => { redoClap = true; start('camera'); };
+$('timingOpen').onclick = () => start('timing'); $('tmUse').onclick = saveTiming; $('tmClear').onclick = () => timing?.clear();
 document.addEventListener('visibilitychange', () => document.hidden && pause('key'));
 bank.earn(0); setDelay(delay ?? 0.18, false); if (store.get('delay', null) === null) delay = null;
 $('picture').value = picture * 1000; $('pictureOut').textContent = Math.round(picture * 1000) + ' ms';
@@ -649,4 +680,4 @@ $('reset').onclick = e => {
 for (const ev of ['click', 'change']) $('title').addEventListener(ev, e => { if (before && e.target.closest('button, input, [role=option]')) { plain(); if (ev === 'change') say(''); } });
 
 // For other code: tunnelGame.load(moveList, audioBuffer) then start('camera' | 'keys' | 'demo').
-window.tunnelGame = { get dinger() { return dinger; }, pointer, previewing, tracker, pair, all, load(c, b) { custom = { charts: [c], buffer: b, cut: 0 }; }, start, frame, clapResult, state: () => ({ music: musicNow(), mode, source, players, level: levels[0], chart: one.chart, song: song.title, note: $('note').textContent, delay, t: songNow(), body: one.body, setup: inPlay.map(p => p.msg), claps: clap?.hits, fps: tracker.fps, tracking: tracker.mode, tests: one.tests?.filter(x => x.on).map(x => x.s), shown: one.shown?.s, peak: one.peak, hint: one.hint, team: team?.score, summary: one.judge?.summary(), moves: one.judge?.moves }) };
+window.tunnelGame = { get timing() { return timing; }, get dinger() { return dinger; }, pointer, previewing, tracker, pair, all, load(c, b) { custom = { charts: [c], buffer: b, cut: 0 }; }, start, frame, clapResult, state: () => ({ music: musicNow(), mode, source, players, level: levels[0], chart: one.chart, song: song.title, note: $('note').textContent, delay, t: songNow(), body: one.body, setup: inPlay.map(p => p.msg), claps: clap?.hits, fps: tracker.fps, tracking: tracker.mode, tests: one.tests?.filter(x => x.on).map(x => x.s), shown: one.shown?.s, peak: one.peak, hint: one.hint, team: team?.score, summary: one.judge?.summary(), moves: one.judge?.moves }) };
